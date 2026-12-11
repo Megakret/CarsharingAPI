@@ -1,0 +1,570 @@
+openapi: 3.0.3
+info:
+  title: Carsharing maxim api
+  version: 1.0.0
+  description: 'API для каршеринга '
+  contact:
+    name: ''
+servers:
+  - url: 'http://localhost:8080/api/v1'
+    description: server for local testing
+paths:
+  /users/login:
+    post:
+      summary: Авторизация пользователя
+      description: Принимает JSON с данными пользователя и возвращает токен
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserLoginRequest'
+      responses:
+        '201':
+          description: Пользователь успешно создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserLoginResponse'
+        '403':
+          description: Неправильный пароль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Пользователя с такой почтой не существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters: []
+  /cars/nearby:
+    post:
+      summary: Пользователь получает список ближайших автомобиля
+      description: >-
+        Пользователь передает координаты и получает список ближайших автомобилей,
+        отсортированный по близости
+      parameters:
+        - name: model_name
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          description: Фильтер по названию модели
+          allowEmptyValue: false
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+      operationId: ''
+      responses:
+        '200':
+          description: Список ближайших автомобилей с координатами
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearbyCarsResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NearbyCarsRequest'
+  /cars/{car_id}:
+    get:
+      summary: 'Автомобиль по идентификатору'
+      description: ''
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор автомобиля
+      operationId: ''
+      responses:
+        '200':
+          description: Информация об автомобиле
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Car'
+        '404':
+          description: Автомобиль не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  #TODO: Разобраться, как работает ЮКасса, чтобы понять, что возвращать здесь
+  /cars/{car_id}/rents/start:
+    post:
+      summary: 'Начать аренду автомобиля'
+      description: ''
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор автомобиля
+      operationId: ''
+      responses:
+        '201':
+          description: Информация об автомобиле
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentStartResponse'
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль или тариф не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Этот автомобиль уже арендован или пользователь уже арендовал другой автомобиль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RentStartRequest'
+  /cars/{car_id}/rents/{rent_id}:
+    post:
+      summary: 'Посмотреть информацию об аренде автомобиля.'
+      description: ''
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор автомобиля
+        - name: rent_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор аренды
+      operationId: ''
+      responses:
+        '200':
+          description: Информация об автомобиле
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rent'
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: У пользователя нет доступа к этой аренде
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль или аренда не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Эта аренда уже завершена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  #TODO: Разобраться, как работает ЮКасса, чтобы понять, что возвращать здесь
+  /cars/{car_id}/rents/{rent_id}/finish:
+    post:
+      summary: 'Завершить аренду'
+      description: ''
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор автомобиля
+        - name: rent_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор аренды
+      operationId: ''
+      responses:
+        '201':
+          description: Информация о завершении аренды
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentFinishResponse'
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: У пользователя нет доступа к этой аренде
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль или аренда не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /rates:
+    get:
+      summary: 'Тарифы по которым можно арендовать автомобиль'
+      description: ''
+      parameters:
+        - name: rate_name
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Название тарифа
+        - name: billing_units
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/BillingUnit'
+          description: Единицы тарификации
+      operationId: ''
+      responses:
+        '200':
+          description: Информация о тарифе
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rate'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /rates/{rate_id}:
+    get:
+      summary: 'Тариф по которым можно арендовать автомобиль'
+      description: ''
+      parameters:
+        - name: rate_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор тарифа
+      operationId: ''
+      responses:
+        '200':
+          description: Информация о тарифе
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rate'
+        '404':
+          description: Тариф не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+security: []
+components:
+  links: {}
+  callbacks: {}
+  parameters:
+  schemas:
+    UserLoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          description: email с которым пользователь зарегистрировался
+          example: abadaba@yandex.ru
+        password:
+          type: string
+          description: Пароль пользователя
+          example: password
+    UserLoginResponse:
+      required:
+        - token
+      type: object
+      properties:
+        token:
+          type: string
+          description: Токен пользователя для доступа к API
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: Короткий текст ошибки
+          example: Ошибка валидации
+        description:
+          type: string
+          description: Человекочитаемое сообщение об ошибке
+          example: Вы указали неправильный формат почты
+    NearbyCarsRequest:
+      type: object
+      required:
+        - position
+      properties:
+        position:
+          $ref: '''#/components/schemas/Coordinates'''
+    Coordinates:
+      type: object
+      required:
+        - latitude
+        - longtitude
+      properties:
+        latitude:
+          type: number
+          format: double
+          description: Широта на которой находится пользователь
+          maximum: 90
+          minimum: -90
+        longtitude:
+          type: number
+          format: double
+          description: Долгота на которой находится пользователь
+          maximum: 180
+          minimum: -180
+    BillingUnit:
+      type: string
+      description: "Единица тарификации. Оплата по часам, по минутам, и.т.д."
+      enum: [hour, minute]
+    Rate:
+      type: object
+      required:
+        - billing_unit
+        - cost_per_unit
+        - is_active
+        - name
+      properties:
+        id:
+          type: number
+          format: integer
+          description: Идентификатор тарифа
+        billing_unit:
+          $ref: '#/components/schemas/BillingUnit'
+        cost_per_unit:
+          type: number
+          format: integer
+          description: Стоимость за единицу тарификации в копейках
+        is_active:
+          type: boolean
+        name:
+          type: string
+          description: Название тарифа
+    NearbyCarsResponse:
+      type: object
+      required:
+        - cars
+      properties:
+        cars:
+          type: array
+          description: Список ближайших автомобилей и их координат
+          items:
+            required:
+              - coordinates
+              - car
+            type: object
+            properties:
+              coordinates:
+                $ref: '''#/components/schemas/Coordinates'''
+              car:
+                $ref: '''#/components/schemas/Car'''
+    Car:
+      type: object
+      required:
+        - start_cost
+        - brand
+        - model_name
+        - id
+      properties:
+        start_cost:
+          type: number
+          format: integer
+          description: Стартовая стоимость поездки на автомобиле в копейках
+        brand:
+          type: string
+          description: Название марки автомобиля
+        model_name:
+          type: string
+          description: Название модели автомобиля
+        id:
+          type: number
+          format: integer
+          description: Идентификатор автомобиля
+    RentStartRequest:
+      type: object
+      required:
+        - rate_id
+      properties:
+        rate_id:
+          type: number
+          format: integer
+          description: Идентификатор тарифа
+    Rent:
+      type: object
+      required:
+        - start_time
+        - rent_id
+        - rate_id
+      properties:
+        start_time:
+          type: string
+          format: date-time
+          description: Время начала аренды с временной зоной
+          example: "2026-12-11T17:30:00+03:00"
+        rent_id:
+          type: number
+          format: integer
+          description: Идентификатор аренды
+        rate_id:
+          type: number
+          format: integer
+          description: Идентификатор тарифа
+    #TODO: Разобраться с тем, как работать с ЮКасса
+    RentStartResponse:
+      type: object
+      required:
+        - rent
+      properties:
+        rent:
+          $ref:'#/components/schemas/Rent'
+    #TODO: Разобраться с тем, как работать с ЮКасса
+    RentFinishResponse:
+      type: object

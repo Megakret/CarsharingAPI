@@ -321,6 +321,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /cars/{car_id}/state:
+    put:
+      summary: 'Обновить состояние автомобиля'
+      description: 'Вызывается датчиками автомобиля'
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор автомобиля
+      operationId: ''
+      responses:
+        '204':
+          description: Состояние автомобиля обновилось
+        '401':
+          description: Датчик не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Только датчик может изменить состояние машины
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarState'
   /rates:
     get:
       summary: 'Тарифы по которым можно арендовать автомобиль'
@@ -564,7 +616,24 @@ components:
         - rent
       properties:
         rent:
-          $ref:'#/components/schemas/Rent'
+          $ref: '#/components/schemas/Rent'
     #TODO: Разобраться с тем, как работать с ЮКасса
     RentFinishResponse:
       type: object
+    CarState:
+      type: object
+      required:
+        - location
+        - fuel_reserve
+        - mileage
+      properties:
+        location:
+          $ref: '#/components/schemas/Coordinates'
+        fuel_reserve:
+          type: number
+          format: float
+          description: Запас топлива в литрах
+        mileage:
+          type: number
+          format: float
+          description: Пробег автомобиля в километрах

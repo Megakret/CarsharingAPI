@@ -565,6 +565,213 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /parkings/nearby:
+    post:
+      summary: Пользователь получает список ближайших парковок
+      description: >-
+        Пользователь передает координаты и получает список ближайших парковок,
+        отсортированный по близости
+      parameters:
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          description: Фильтр по названию парковки
+          allowEmptyValue: false
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+      operationId: ''
+      responses:
+        '200':
+          description: Список ближайших парковок
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearbyParkingsResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NearbyParkingsRequest'
+  /parkings:
+    post:
+      summary: 'Добавить парковку'
+      description: ''
+      operationId: ''
+      responses:
+        '201':
+          description: Информация о парковке
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingPostResponse'
+        '403':
+          description: У пользователя нет прав изменять парковку
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Parking'
+  /parkings/{parking_id}:
+    get:
+      summary: 'Парковка по идентификатору'
+      description: ''
+      parameters:
+        - name: parking_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор парковки
+      operationId: ''
+      responses:
+        '200':
+          description: Информация о парковке
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parking'
+        '404':
+          description: Парковка не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: 'Изменить парковку'
+      description: ''
+      parameters:
+        - name: parking_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор парковки
+      operationId: ''
+      responses:
+        '204':
+          description: Парковка была изменена
+        '403':
+          description: У пользователя нет прав изменять парковку
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Парковка не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Parking'
+    delete:
+      summary: 'Удалить парковку'
+      description: ''
+      parameters:
+        - name: parking_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор парковки
+      operationId: ''
+      responses:
+        '204':
+          description: Парковка была удалена
+        '403':
+          description: У пользователя нет прав изменять парковку
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Парковка не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 security: []
 components:
   links: {}
@@ -611,7 +818,7 @@ components:
         - position
       properties:
         position:
-          $ref: '''#/components/schemas/Coordinates'''
+          $ref: '#/components/schemas/Coordinates'
     Coordinates:
       type: object
       required:
@@ -689,9 +896,9 @@ components:
             type: object
             properties:
               coordinates:
-                $ref: '''#/components/schemas/Coordinates'''
+                $ref: '#/components/schemas/Coordinates'
               car:
-                $ref: '''#/components/schemas/Car'''
+                $ref: '#/components/schemas/Car'
     Car:
       type: object
       required:
@@ -779,3 +986,55 @@ components:
           format: integer
         rate:
           $ref: '#/components/schemas/Rate'
+    NearbyParkingsRequest:
+      type: object
+      required:
+        - position
+      properties:
+        position:
+          $ref: '#/components/schemas/Coordinates'
+    Parking:
+      type: object
+      required:
+        - name
+        - location
+      properties:
+        id:
+          type: number
+          format: integer
+          description: Идентификатор парковки
+        name:
+          type: string
+          description: Название парковки
+        address:
+          type: string
+          description: Адрес парковки
+        location:
+          $ref: '#/components/schemas/Coordinates'
+    NearbyParkingsResponse:
+      type: object
+      required:
+        - parkings
+      properties:
+        parkings:
+          type: array
+          description: Список ближайших парковок
+          items:
+            type: object
+            required:
+              - id
+              - parking
+            properties:
+              id:
+                type: number
+                format: integer
+              parking:
+                $ref: '#/components/schemas/Parking'
+    ParkingPostResponse:
+      type: object
+      properties:
+        id:
+          type: number
+          format: integer
+        parking:
+          $ref: '#/components/schemas/Parking'

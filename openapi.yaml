@@ -397,7 +397,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Rate'
+                $ref: '#/components/schemas/RatesGetResponse'
         '422':
           description: Ошибка валидации
           content:
@@ -410,6 +410,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: 'Добавить тариф'
+      description: ''
+      operationId: ''
+      responses:
+        '201':
+          description: Информация о тарифе
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RatesPostResponse'
+        '403':
+          description: У пользователя нет прав изменять тариф
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Rate'
+
   /rates/{rate_id}:
     get:
       summary: 'Тариф по которым можно арендовать автомобиль'
@@ -447,11 +483,92 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: 'Изменить тариф'
+      description: ''
+      parameters:
+        - name: rate_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор тарифа
+      operationId: ''
+      responses:
+        '204':
+          description: Тариф был изменен
+        '404':
+          description: Тариф не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: У пользователя нет прав изменять тариф
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Rate'
+    delete:
+      summary: 'Удалить тариф'
+      description: ''
+      parameters:
+        - name: rate_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор тарифа
+      operationId: ''
+      responses:
+        '204':
+          description: Тариф был удален
+        '403':
+          description: У пользователя нет прав изменять тариф
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Тариф не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 security: []
 components:
   links: {}
   callbacks: {}
-  parameters:
   schemas:
     UserLoginRequest:
       type: object
@@ -540,6 +657,23 @@ components:
         name:
           type: string
           description: Название тарифа
+    RatesGetResponse:
+      type: object
+      properties:
+        rates:
+          type: array
+          description: Список тарифов
+          items:
+            type: object
+            required:
+              - id
+              - rate
+            properties:
+              id:
+                type: number
+                format: integer
+              rate:
+                $ref: '#/components/schemas/Rate'
     NearbyCarsResponse:
       type: object
       required:
@@ -637,3 +771,11 @@ components:
           type: number
           format: float
           description: Пробег автомобиля в километрах
+    RatesPostResponse:
+      type: object
+      properties:
+        id:
+          type: number
+          format: integer
+        rate:
+          $ref: '#/components/schemas/Rate'

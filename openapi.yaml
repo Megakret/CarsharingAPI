@@ -823,7 +823,7 @@ components:
       type: object
       required:
         - latitude
-        - longtitude
+        - longitude
       properties:
         latitude:
           type: number
@@ -831,7 +831,7 @@ components:
           description: Широта на которой находится пользователь
           maximum: 90
           minimum: -90
-        longtitude:
+        longitude:
           type: number
           format: double
           description: Долгота на которой находится пользователь
@@ -841,9 +841,9 @@ components:
       type: object
       required:
         - min_latitude
-        - min_longtitude
+        - min_longitude
         - max_latitude
-        - max_longtitude
+        - max_longitude
       properties:
         min_latitude:
           type: number
@@ -851,7 +851,7 @@ components:
           description: Минимальная широта bounding box
           minimum: -90
           maximum: 90
-        min_longtitude:
+        min_longitude:
           type: number
           format: double
           description: Минимальная долгота bounding box
@@ -863,7 +863,7 @@ components:
           description: Максимальная широта bounding box
           minimum: -90
           maximum: 90
-        max_longtitude:
+        max_longitude:
           type: number
           format: double
           description: Максимальная долгота bounding box

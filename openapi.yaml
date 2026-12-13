@@ -90,6 +90,110 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /users/{user_id}/scans:
+    put:
+      summary: 'Обновить сканы документов пользователя'
+      description: 'Пользователь обновляет сканы паспорта и водительского удостоверения для проверки'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор пользователя
+      operationId: ''
+      responses:
+        '204':
+          description: Сканы документов обновлены
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: У пользователя нет доступа к этому пользователю
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserScansUpdateRequest'
+  /users/{user_id}/scans/status:
+    get:
+      summary: 'Проверить статус проверки документов'
+      description: 'Пользователь проверяет статус проверки своих документов'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор пользователя
+      operationId: ''
+      responses:
+        '200':
+          description: Статус проверки документов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentsVerificationStatus'
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: У пользователя нет доступа к этому пользователю
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /cars/nearby:
     post:
       summary: Пользователь получает список ближайших автомобиля
@@ -205,6 +309,12 @@ paths:
                 $ref: '#/components/schemas/RentStartResponse'
         '401':
           description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: У пользователя еще не проверены документы
           content:
             application/json:
               schema:
@@ -1144,6 +1254,29 @@ components:
           type: number
           format: integer
           description: Идентификатор созданного пользователя
+    UserScansUpdateRequest:
+      type: object
+      required:
+        - passport_scan
+        - driver_license_scan
+      properties:
+        passport_scan:
+          type: string
+          format: binary
+          description: Скан паспорта
+        driver_license_scan:
+          type: string
+          format: binary
+          description: Скан водительского удостоверения
+    DocumentsVerificationStatus:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+          description: Статус проверки документов
     ErrorResponse:
       type: object
       required:

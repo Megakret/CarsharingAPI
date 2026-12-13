@@ -528,6 +528,119 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CarState'
+  /cars/{car_id}/commands:
+    get:
+      summary: 'Получить команды для автомобиля'
+      description: 'Датчик автомобиля запрашивает команды на выполнение'
+      security:
+        - apiKeyAuth: []
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор автомобиля
+      operationId: ''
+      responses:
+        '200':
+          description: Список команд для автомобиля
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarCommandsResponse'
+        '401':
+          description: Датчик не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Только датчик может получить команды автомобиля
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /cars/{car_id}/commands/{command_id}/ack:
+    post:
+      summary: 'Подтвердить выполнение команды'
+      description: 'Датчик автомобиля сообщает результат выполнения команды'
+      security:
+        - apiKeyAuth: []
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор автомобиля
+        - name: command_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор команды
+      operationId: ''
+      responses:
+        '204':
+          description: Результат выполнения команды сохранен
+        '401':
+          description: Датчик не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Только датчик может подтвердить выполнение команды
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль или команда не найдены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarCommandAckRequest'
   /cars/maintenance:
     get:
       summary: 'Список автомобилей, которым требуется обслуживание'
@@ -1668,3 +1781,50 @@ components:
           description: Список API ключей
           items:
             $ref: '#/components/schemas/ApiKey'
+    CarCommand:
+      type: object
+      required:
+        - id
+        - type
+        - status
+        - created_at
+      properties:
+        id:
+          type: number
+          format: integer
+          description: Идентификатор команды
+        type:
+          type: string
+          enum: [unlock, lock]
+          description: Тип команды
+        status:
+          type: string
+          enum: [pending, executed, failed]
+          description: Статус выполнения команды
+        created_at:
+          type: string
+          format: date-time
+          description: Время создания команды
+        expires_at:
+          type: string
+          format: date-time
+          description: Время истечения срока действия команды; отсутствует, если команда бессрочная
+    CarCommandsResponse:
+      type: object
+      required:
+        - commands
+      properties:
+        commands:
+          type: array
+          description: Список команд для автомобиля
+          items:
+            $ref: '#/components/schemas/CarCommand'
+    CarCommandAckRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [executed, failed]
+          description: Результат выполнения команды

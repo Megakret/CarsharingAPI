@@ -53,6 +53,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
       parameters: []
+  /users/register:
+    post:
+      summary: 'Регистрация пользователя'
+      description: 'Принимает данные пользователя и сканы документов для проверки'
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserRegisterRequest'
+      responses:
+        '201':
+          description: Пользователь успешно создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRegisterResponse'
+        '409':
+          description: Пользователь с такой почтой уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /cars/nearby:
     post:
       summary: Пользователь получает список ближайших автомобиля
@@ -1074,6 +1111,39 @@ components:
         token:
           type: string
           description: Токен пользователя для доступа к API
+    UserRegisterRequest:
+      type: object
+      required:
+        - email
+        - password
+        - passport_scan
+        - driver_license_scan
+      properties:
+        email:
+          type: string
+          description: Почта пользователя
+          example: abadaba@yandex.ru
+        password:
+          type: string
+          description: Пароль пользователя
+          example: password
+        passport_scan:
+          type: string
+          format: binary
+          description: Скан паспорта
+        driver_license_scan:
+          type: string
+          format: binary
+          description: Скан водительского удостоверения
+    UserRegisterResponse:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: number
+          format: integer
+          description: Идентификатор созданного пользователя
     ErrorResponse:
       type: object
       required:

@@ -147,6 +147,8 @@ paths:
   /cars/{car_id}/rents/start:
     post:
       summary: 'Начать аренду автомобиля'
+      security:
+        - bearerAuth: []
       description: ''
       parameters:
         - name: car_id
@@ -203,6 +205,8 @@ paths:
   /cars/{car_id}/rents/{rent_id}:
     post:
       summary: 'Посмотреть информацию об аренде автомобиля.'
+      security:
+        - bearerAuth: []
       description: ''
       parameters:
         - name: car_id
@@ -267,6 +271,8 @@ paths:
   /cars/{car_id}/rents/{rent_id}/finish:
     post:
       summary: 'Завершить аренду'
+      security:
+        - bearerAuth: []
       description: ''
       parameters:
         - name: car_id
@@ -324,6 +330,8 @@ paths:
   /cars/{car_id}/state:
     put:
       summary: 'Обновить состояние автомобиля'
+      security:
+        - apiKeyAuth: []
       description: 'Вызывается датчиками автомобиля'
       parameters:
         - name: car_id
@@ -376,6 +384,8 @@ paths:
   /cars/maintenance:
     get:
       summary: 'Список автомобилей, которым требуется обслуживание'
+      security:
+        - apiKeyAuth: []
       description: 'Вызывается службой технического обслуживания'
       parameters:
         - name: limit
@@ -423,6 +433,8 @@ paths:
   /cars/{car_id}/maintenance:
     put:
       summary: 'Изменить состояние обслуживания автомобиля'
+      security:
+        - apiKeyAuth: []
       description: 'Вызывается службой технического обслуживания'
       parameters:
         - name: car_id
@@ -511,6 +523,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     post:
       summary: 'Добавить тариф'
+      security:
+        - bearerAuth: []
       description: ''
       operationId: ''
       responses:
@@ -584,6 +598,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     put:
       summary: 'Изменить тариф'
+      security:
+        - bearerAuth: []
       description: ''
       parameters:
         - name: rate_id
@@ -628,6 +644,8 @@ paths:
               $ref: '#/components/schemas/Rate'
     delete:
       summary: 'Удалить тариф'
+      security:
+        - bearerAuth: []
       description: ''
       parameters:
         - name: rate_id
@@ -719,6 +737,8 @@ paths:
   /parkings:
     post:
       summary: 'Добавить парковку'
+      security:
+        - bearerAuth: []
       description: ''
       operationId: ''
       responses:
@@ -791,6 +811,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     put:
       summary: 'Изменить парковку'
+      security:
+        - bearerAuth: []
       description: ''
       parameters:
         - name: parking_id
@@ -835,6 +857,8 @@ paths:
               $ref: '#/components/schemas/Parking'
     delete:
       summary: 'Удалить парковку'
+      security:
+        - bearerAuth: []
       description: ''
       parameters:
         - name: parking_id
@@ -871,10 +895,162 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api-keys:
+    get:
+      summary: 'Список API ключей'
+      security:
+        - bearerAuth: []
+      description: ''
+      parameters:
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          description: Фильтр по названию ключа
+          allowEmptyValue: false
+        - name: role
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [maintenance, sensor]
+          description: Фильтр по роли ключа
+        - name: is_active
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Фильтр по активности ключа
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+      operationId: ''
+      responses:
+        '200':
+          description: Список API ключей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeysGetResponse'
+        '403':
+          description: У пользователя нет прав управлять API ключами
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: 'Выдать API ключ'
+      security:
+        - bearerAuth: []
+      description: 'Ключ возвращается только один раз при создании'
+      operationId: ''
+      responses:
+        '201':
+          description: Созданный API ключ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyCreateResponse'
+        '403':
+          description: У пользователя нет прав управлять API ключами
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreateRequest'
+  /api-keys/{api_key_id}:
+    delete:
+      summary: 'Отозвать API ключ'
+      security:
+        - bearerAuth: []
+      description: ''
+      parameters:
+        - name: api_key_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор API ключа
+      operationId: ''
+      responses:
+        '204':
+          description: API ключ отозван
+        '403':
+          description: У пользователя нет прав управлять API ключами
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: API ключ не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 security: []
 components:
   links: {}
   callbacks: {}
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
   schemas:
     UserLoginRequest:
       type: object
@@ -1198,3 +1374,94 @@ components:
                 type: string
                 enum: [maintenance, refuel]
                 description: Причина, по которой автомобиль требует обслуживания
+    ApiKey:
+      type: object
+      required:
+        - id
+        - name
+        - role
+        - is_active
+        - created_at
+      properties:
+        id:
+          type: number
+          format: integer
+          description: Идентификатор API ключа
+        name:
+          type: string
+          description: Название API ключа
+        role:
+          type: string
+          enum: [maintenance, sensor]
+          description: Роль, для которой выдан ключ
+        is_active:
+          type: boolean
+          description: Активен ли ключ
+        created_at:
+          type: string
+          format: date-time
+          description: Время создания ключа
+        expires_at:
+          type: string
+          format: date-time
+          description: Время истечения срока действия ключа; отсутствует, если ключ бессрочный
+        revoked_at:
+          type: string
+          format: date-time
+          description: Время отзыва ключа; отсутствует, если ключ не отозван
+    ApiKeyCreateRequest:
+      type: object
+      required:
+        - name
+        - role
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Название API ключа
+        role:
+          type: string
+          enum: [maintenance, sensor]
+          description: Роль, для которой выдается ключ
+        expires_at:
+          type: string
+          format: date-time
+          description: Время истечения срока действия ключа; необязательно, если ключ бессрочный
+    ApiKeyCreateResponse:
+      type: object
+      required:
+        - id
+        - api_key
+        - name
+        - role
+        - created_at
+      properties:
+        id:
+          type: number
+          format: integer
+        api_key:
+          type: string
+          description: Значение API ключа; показывается только один раз при создании
+        name:
+          type: string
+        role:
+          type: string
+          enum: [maintenance, sensor]
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: Время истечения срока действия ключа; отсутствует, если ключ бессрочный
+    ApiKeysGetResponse:
+      type: object
+      required:
+        - keys
+      properties:
+        keys:
+          type: array
+          description: Список API ключей
+          items:
+            $ref: '#/components/schemas/ApiKey'

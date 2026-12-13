@@ -373,6 +373,105 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CarState'
+  /cars/maintenance:
+    get:
+      summary: 'Список автомобилей, которым требуется обслуживание'
+      description: 'Вызывается службой технического обслуживания'
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+      operationId: ''
+      responses:
+        '200':
+          description: Список автомобилей, которым требуется обслуживание
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarsMaintenanceResponse'
+        '401':
+          description: Служба технического обслуживания не авторизована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Только служба технического обслуживания может получить список автомобилей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /cars/{car_id}/maintenance:
+    put:
+      summary: 'Изменить состояние обслуживания автомобиля'
+      description: 'Вызывается службой технического обслуживания'
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: number
+            format: integer
+          description: Идентификатор автомобиля
+      operationId: ''
+      responses:
+        '204':
+          description: Состояние автомобиля обновлено
+        '401':
+          description: Служба технического обслуживания не авторизована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Только служба технического обслуживания может изменить состояние машины
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceUpdateRequest'
   /rates:
     get:
       summary: 'Тарифы по которым можно арендовать автомобиль'
@@ -1070,3 +1169,32 @@ components:
           format: integer
         parking:
           $ref: '#/components/schemas/Parking'
+    MaintenanceUpdateRequest:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum: [on_maintenance, available]
+          description: Новое состояние автомобиля
+    CarsMaintenanceResponse:
+      type: object
+      required:
+        - cars
+      properties:
+        cars:
+          type: array
+          description: Список автомобилей, которым требуется техническое обслуживание или заправка
+          items:
+            type: object
+            required:
+              - car
+              - reason
+            properties:
+              car:
+                $ref: '#/components/schemas/Car'
+              reason:
+                type: string
+                enum: [maintenance, refuel]
+                description: Причина, по которой автомобиль требует обслуживания

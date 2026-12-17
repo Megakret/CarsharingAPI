@@ -1,9 +1,17 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.ext.asyncio.engine import create_async_engine
 
-from config.config import SETTINGS
+from src.database import engine
+from src.rates.router import router as rates_router
 
-engine: AsyncEngine = create_async_engine(SETTINGS.database_url, pool_size=5, pool_pre_ping=True)
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    yield
+    await engine.dispose()
+
+
+app = FastAPI(lifespan=lifespan)
+app.include_router(rates_router)

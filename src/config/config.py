@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
@@ -11,3 +12,4 @@ class Settings(BaseSettings):
     database_url: str
 
 SETTINGS = Settings()  # pyright: ignore[reportCallIssue]
+SETTINGS.database_url = str(make_url(SETTINGS.database_url).set(drivername="postgresql+psycopg"))

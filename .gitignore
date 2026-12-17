@@ -177,6 +177,8 @@ conda-meta/
 .dmypy.json
 dmypy.json
 
+.agents
+
 # Pyre type checker
 .pyre/
 
@@ -207,6 +209,9 @@ cython_debug/
 # .vscode/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
+
+#Zed
+.zed
 
 # Ruff stuff:
 .ruff_cache/

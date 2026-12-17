@@ -45,30 +45,27 @@ Carsharing API — учебный backend-проект для сервиса к�
 Проект строится по трёхслойной архитектуре. Каждый домен оформляется отдельным пакетом в `src/` (пример — `src/rates`):
 
 ```text
-HTTP-запрос → router.py → service.py → repository.py (интерфейс)
-                                              ↑
-                                    postgres_repository.py
-                                              ↓
-                                      PostgreSQL (SQLAlchemy Core)
+HTTP-запрос → router.py (открывает tx) → service.py → repository.py (интерфейс)
+                                                           ↑
+                                                 postgres_repository.py
+                                                           ↓
+                                                   PostgreSQL (SQLAlchemy Core)
 ```
 
 ### router.py — HTTP-слой
 
 - Содержит только объявление `APIRouter` и ручек FastAPI.
 - Отвечает за HTTP-валидацию, статус-коды, `response_model` и преобразование доменных исключений в `HTTPException`.
-- Не содержит бизнес-логики, не работает с БД и не управляет транзакциями.
+- Не содержит бизнес-логики и не выполняет SQL-запросы.
+- Открывает границу транзакции (через FastAPI-зависимость с `async with engine.begin() as tx`) и передаёт `tx: AsyncConnection` в методы сервиса.
 - Зависимости сервиса подключаются через `Annotated[..., Depends(...)]` (см. `Service` в `src/rates/router.py`).
 - Пока реализация репозитория не готова, `get_repository()` — заглушка с `NotImplementedError`. В тестах её можно подменить через `app.dependency_overrides`.
 
 ### service.py — бизнес-логика
 
-- Принимает репозиторий и `AsyncEngine` в конструкторе.
-- Сам управляет границей транзакции:
-  ```python
-  async with self._engine.begin() as tx:
-      result = await self._repository.some_method(tx, ...)
-  ```
-- Передаёт открытую транзакцию `tx: AsyncConnection` во все методы репозитория.
+- Принимает репозиторий в конструкторе.
+- Методы сервиса принимают открытую транзакцию `tx: AsyncConnection`, которую передал роутер, и прокидывают её во все вызовы репозитория.
+- Транзакцию не открывает и не коммитит — граница транзакции принадлежит роутеру/HTTP-слою.
 - Бросает доменные исключения (например, `RateNotFoundError`), которые роутер превращает в HTTP-ответы.
 - Не знает про FastAPI и HTTP.
 
@@ -86,8 +83,8 @@ HTTP-запрос → router.py → service.py → repository.py (интерфе
 
 ## Правила разработки
 
-1. **Слои не смешивать:** роутер не ходит в БД, сервис не знает про HTTP, репозиторий не открывает транзакции.
-2. **Транзакция:** открывается в сервисе через `async with self._engine.begin() as tx`, передаётся в методы репозитория как `tx: AsyncConnection`.
+1. **Слои не смешивать:** роутер не выполняет SQL-запросы и не содержит бизнес-логики, сервис не знает про HTTP, репозиторий не открывает транзакции.
+2. **Транзакция:** открывается в ручке (HTTP-слое) через `async with engine.begin() as tx` и передаётся в сервис, а затем в методы репозитория как `tx: AsyncConnection`; сервис транзакцию не открывает.
 3. **Только SQLAlchemy Core:** для новых таблиц/запросов использовать `select`/`insert`/`update`/`delete` и `metadata` из `src/tables/tables.py`; ORM-модели не вводить.
 4. **Схемы:** брать из `src.generated.schemas`; не дублировать их в доменных пакетах.
 5. **Контракт API:** при реализации ручек сверяться с `openapi.yaml` (пути, методы, query/path/body, статусы ответов и модели). Ошибки в роутере — через `HTTPException`; для 422 использовать `status.HTTP_422_UNPROCESSABLE_CONTENT` (в текущей версии Starlette константа `HTTP_422_UNPROCESSABLE_ENTITY` устарела и даёт предупреждение).

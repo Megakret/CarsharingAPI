@@ -1,6 +1,8 @@
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.database import engine
 from src.generated.schemas import (
@@ -16,6 +18,11 @@ from src.rates.service import RateNotFoundError, RatesService
 router = APIRouter(prefix="/rates", tags=["rates"])
 
 
+async def get_transaction() -> AsyncIterator[AsyncConnection]:
+    async with engine.begin() as tx:
+        yield tx
+
+
 def get_repository() -> RatesRepository:
     # TODO: вернуть PostgresRatesRepository, когда появится схема БД.
     raise NotImplementedError("RatesRepository implementation is not configured yet")
@@ -24,9 +31,10 @@ def get_repository() -> RatesRepository:
 def get_rates_service(
     repository: Annotated[RatesRepository, Depends(get_repository)],
 ) -> RatesService:
-    return RatesService(repository, engine)
+    return RatesService(repository)
 
 
+Transaction = Annotated[AsyncConnection, Depends(get_transaction)]
 Service = Annotated[RatesService, Depends(get_rates_service)]
 
 
@@ -39,6 +47,7 @@ Service = Annotated[RatesService, Depends(get_rates_service)]
     },
 )
 async def get_rates(
+    tx: Transaction,
     service: Service,
     rate_name: Annotated[
         str | None, Query(description="Название тарифа")
@@ -48,11 +57,12 @@ async def get_rates(
     ] = None,
 ) -> RatesGetResponse:
     return await service.get_rates(
+        tx,
         rate_name=rate_name,
         billing_unit=billing_units,
     )
 
-#TODO: Вернуться сюда, когда завезу авторизацию
+
 @router.post(
     "",
     response_model=RatesPostResponse,
@@ -65,9 +75,10 @@ async def get_rates(
 )
 async def create_rate(
     rate: Rate,
+    tx: Transaction,
     service: Service,
 ) -> RatesPostResponse:
-    return await service.create_rate(rate)
+    return await service.create_rate(tx, rate)
 
 
 @router.get(
@@ -81,10 +92,11 @@ async def create_rate(
 )
 async def get_rate(
     rate_id: int,
+    tx: Transaction,
     service: Service,
 ) -> Rate:
     try:
-        return await service.get_rate(rate_id)
+        return await service.get_rate(tx, rate_id)
     except RateNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -106,10 +118,11 @@ async def get_rate(
 async def update_rate(
     rate_id: int,
     rate: Rate,
+    tx: Transaction,
     service: Service,
 ) -> None:
     try:
-        await service.update_rate(rate_id, rate)
+        await service.update_rate(tx, rate_id, rate)
     except RateNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -130,10 +143,11 @@ async def update_rate(
 )
 async def delete_rate(
     rate_id: int,
+    tx: Transaction,
     service: Service,
 ) -> None:
     try:
-        await service.delete_rate(rate_id)
+        await service.delete_rate(tx, rate_id)
     except RateNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

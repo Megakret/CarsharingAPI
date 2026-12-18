@@ -164,8 +164,11 @@ class RentFinishResponse(BaseModel):
 
 class CarState(BaseModel):
     location: Coordinates
-    fuel_reserve: float = Field(..., description='Запас топлива в литрах')
-    mileage: float = Field(..., description='Пробег автомобиля в километрах')
+    fuel_reserve: int | None = Field(None, description='Запас топлива в литрах')
+    mileage: int = Field(..., description='Пробег автомобиля в километрах')
+    battery_level: int | None = Field(
+        None, ge=0, le=100, description='Уровень заряда батареи в процентах'
+    )
 
 
 class RatesPostResponse(BaseModel):
@@ -248,7 +251,7 @@ class ApiKey(BaseModel):
 
 class ApiKeyCreateRequest(BaseModel):
     name: str = Field(
-        ..., min_length=1, max_length=100, description='Название API ключа'
+        ..., min_length=1, description='Название API ключа'
     )
     role: Role = Field(..., description='Роль, для которой выдается ключ')
     expires_at: AwareDatetime | None = Field(

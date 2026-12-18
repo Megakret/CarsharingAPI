@@ -12,4 +12,6 @@ class Settings(BaseSettings):
     database_url: str
 
 SETTINGS = Settings()  # pyright: ignore[reportCallIssue]
-SETTINGS.database_url = str(make_url(SETTINGS.database_url).set(drivername="postgresql+psycopg"))
+SETTINGS.database_url = make_url(SETTINGS.database_url).set(
+    drivername="postgresql+psycopg"
+).render_as_string(hide_password=False)

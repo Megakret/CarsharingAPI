@@ -1,8 +1,7 @@
-from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import case, exists, func, insert, or_, select, update
+from sqlalchemy import exists, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.exc import DBAPIError
@@ -11,7 +10,6 @@ from sqlalchemy.sql import Select
 from sqlalchemy.sql.selectable import Exists, ScalarSelect
 
 from src.cars.repository import (
-    CarConflictError,
     CarsRepository,
     InvalidCarDataError,
     VehicleSnapshot,
@@ -19,11 +17,9 @@ from src.cars.repository import (
 from src.generated.schemas import (
     BoundingBox,
     Car,
-    Car1,
     CarModel,
     CarState,
     Coordinates,
-    Reason,
     State,
 )
 from src.tables.tables import (
@@ -82,6 +78,14 @@ class PostgresCarsRepository(CarsRepository):
         result = await tx.execute(_car_query().where(vehicles.c.id == car_id))
         row = result.mappings().one_or_none()
         return _car(row) if row is not None else None
+
+    async def get_by_ids(
+        self, tx: AsyncConnection, car_ids: list[int]
+    ) -> list[Car]:
+        if not car_ids:
+            return []
+        result = await tx.execute(_car_query().where(vehicles.c.id.in_(car_ids)))
+        return [_car(row) for row in result.mappings()]
 
     async def get_nearby(
         self,
@@ -199,118 +203,3 @@ class PostgresCarsRepository(CarsRepository):
             if getattr(exc.orig, "sqlstate", None) == "P0001":
                 raise InvalidCarDataError(str(exc.orig).splitlines()[0]) from exc
             raise
-
-    async def save_status(
-        self,
-        tx: AsyncConnection,
-        car_id: int,
-        state: State,
-        changed_at: datetime,
-        *,
-        needs_maintenance: bool | None,
-    ) -> None:
-        await tx.execute(
-            update(vehicle_status_history)
-            .where(
-                vehicle_status_history.c.vehicle_id == car_id,
-                vehicle_status_history.c.active_to.is_(None),
-            )
-            .values(active_to=changed_at)
-        )
-        try:
-            await tx.execute(
-                insert(vehicle_status_history).values(
-                    vehicle_id=car_id, status=state.value, active_from=changed_at
-                )
-            )
-        except DBAPIError as exc:
-            if getattr(exc.orig, "sqlstate", None) == "P0001":
-                raise CarConflictError(str(exc.orig).splitlines()[0]) from exc
-            raise
-        if needs_maintenance is not None:
-            await tx.execute(
-                update(vehicles)
-                .where(vehicles.c.id == car_id)
-                .values(needs_maintenance=needs_maintenance)
-            )
-
-    async def refresh_maintenance_flags(
-        self,
-        tx: AsyncConnection,
-        due_before: datetime,
-        *,
-        car_id: int | None = None,
-    ) -> None:
-        last_completed = (
-            select(func.max(vehicle_status_history.c.active_to))
-            .where(
-                vehicle_status_history.c.vehicle_id == vehicles.c.id,
-                vehicle_status_history.c.status == State.on_maintenance.value,
-                vehicle_status_history.c.active_to.is_not(None),
-                vehicle_status_history.c.active_to <= func.statement_timestamp(),
-            )
-            .correlate(vehicles)
-            .scalar_subquery()
-        )
-        first_seen = (
-            select(func.min(vehicle_status_history.c.active_from))
-            .where(vehicle_status_history.c.vehicle_id == vehicles.c.id)
-            .correlate(vehicles)
-            .scalar_subquery()
-        )
-        conditions = (
-            vehicles.c.needs_maintenance.is_(False),
-            func.coalesce(last_completed, first_seen) <= due_before,
-        )
-        query = (
-            select(vehicles.c.id)
-            .where(*conditions)
-            .order_by(vehicles.c.id)
-            .with_for_update()
-        )
-        if car_id is not None:
-            query = query.where(vehicles.c.id == car_id)
-        result = await tx.execute(query)
-        car_ids = result.scalars().all()
-        if not car_ids:
-            return
-        # Пока ждали блокировку, ТО могли завершить.
-        await tx.execute(
-            update(vehicles)
-            .where(vehicles.c.id.in_(car_ids), *conditions)
-            .values(needs_maintenance=True)
-        )
-
-    async def get_maintenance(
-        self,
-        tx: AsyncConnection,
-        *,
-        fuel_threshold: int,
-        battery_threshold: int,
-        limit: int,
-        offset: int,
-    ) -> list[Car1]:
-        result = await tx.execute(
-            _car_query()
-            .add_columns(
-                case(
-                    (vehicles.c.needs_maintenance.is_(True), Reason.maintenance.value),
-                    else_=Reason.refuel.value,
-                ).label("reason")
-            )
-            .outerjoin(vehicle_states, vehicle_states.c.vehicle_id == vehicles.c.id)
-            .where(
-                or_(
-                    vehicles.c.needs_maintenance.is_(True),
-                    vehicle_states.c.fuel_level <= fuel_threshold,
-                    vehicle_states.c.battery_level <= battery_threshold,
-                )
-            )
-            .order_by(vehicles.c.id)
-            .limit(limit)
-            .offset(offset)
-        )
-        return [
-            Car1(car=_car(row), reason=Reason(row["reason"]))
-            for row in result.mappings()
-        ]

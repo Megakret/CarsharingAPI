@@ -1,0 +1,84 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from src.cars.postgres_repository import PostgresCarsRepository
+from src.cars.repository import CarNotFoundError, CarsRepository
+from src.generated.schemas import (
+    CarsMaintenanceResponse,
+    ErrorResponse,
+    MaintenanceUpdateRequest,
+)
+from src.http import (
+    ERROR_RESPONSES,
+    NOT_FOUND_RESPONSES,
+    CarId,
+    ErrorResponseRoute,
+    Limit,
+    Offset,
+    Transaction,
+)
+from src.maintenance.postgres_repository import PostgresMaintenanceRepository
+from src.maintenance.repository import MaintenanceConflictError, MaintenanceRepository
+from src.maintenance.service import MaintenanceService
+
+router = APIRouter(
+    prefix="/cars", tags=["maintenance"], route_class=ErrorResponseRoute
+)
+
+
+def get_repository() -> MaintenanceRepository:
+    return PostgresMaintenanceRepository()
+
+
+def get_cars_repository() -> CarsRepository:
+    return PostgresCarsRepository()
+
+
+def get_service(
+    repository: Annotated[MaintenanceRepository, Depends(get_repository)],
+    cars_repository: Annotated[CarsRepository, Depends(get_cars_repository)],
+) -> MaintenanceService:
+    return MaintenanceService(repository, cars_repository)
+
+
+Service = Annotated[MaintenanceService, Depends(get_service)]
+
+
+@router.get(
+    "/maintenance",
+    operation_id="get_cars_for_maintenance",
+    response_model=CarsMaintenanceResponse,
+    responses=ERROR_RESPONSES,
+)
+async def get_cars_for_maintenance(
+    tx: Transaction,
+    service: Service,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> CarsMaintenanceResponse:
+    return await service.get_maintenance(tx, limit=limit, offset=offset)
+
+
+@router.put(
+    "/{car_id}/maintenance",
+    operation_id="update_car_maintenance",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
+    responses={
+        **NOT_FOUND_RESPONSES,
+        status.HTTP_409_CONFLICT: {"model": ErrorResponse},
+    },
+)
+async def update_car_maintenance(
+    car_id: CarId,
+    request: MaintenanceUpdateRequest,
+    tx: Transaction,
+    service: Service,
+) -> None:
+    try:
+        await service.update_maintenance(tx, car_id, request.state)
+    except CarNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except MaintenanceConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc

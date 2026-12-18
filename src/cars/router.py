@@ -1,106 +1,54 @@
-import logging
-from collections.abc import AsyncIterator, Callable, Coroutine
-from typing import Annotated, Any
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from fastapi.routing import APIRoute
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncConnection
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.cars.postgres_repository import PostgresCarsRepository
 from src.cars.repository import (
-    CarConflictError,
     CarNotFoundError,
     CarsRepository,
     InvalidCarDataError,
 )
 from src.cars.service import CarsService
-from src.database import engine
 from src.generated.schemas import (
     Car,
-    CarsMaintenanceResponse,
     CarState,
-    ErrorResponse,
-    MaintenanceUpdateRequest,
     NearbyCarsRequest,
     NearbyCarsResponse,
 )
+from src.http import (
+    ERROR_RESPONSES,
+    NOT_FOUND_RESPONSES,
+    CarId,
+    ErrorResponseRoute,
+    Limit,
+    Offset,
+    Transaction,
+)
+from src.maintenance.postgres_repository import PostgresMaintenanceRepository
+from src.maintenance.repository import MaintenanceRepository
+from src.maintenance.service import MaintenanceService
 
-logger = logging.getLogger(__name__)
-
-
-class CarsRoute(APIRoute):
-    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
-        original_handler = super().get_route_handler()
-
-        async def handler(request: Request) -> Response:
-            try:
-                return await original_handler(request)
-            except HTTPException as exc:
-                return JSONResponse(
-                    status_code=exc.status_code,
-                    headers=exc.headers,
-                    content=ErrorResponse(
-                        error=str(exc.detail), description=None
-                    ).model_dump(exclude_none=True),
-                )
-            except RequestValidationError as exc:
-                description = "; ".join(
-                    f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
-                    for error in exc.errors()
-                )
-                return JSONResponse(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    content=ErrorResponse(
-                        error="Ошибка валидации", description=description
-                    ).model_dump(exclude_none=True),
-                )
-            except SQLAlchemyError:
-                logger.exception("Ошибка доступа к данным автомобилей")
-                return JSONResponse(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    content=ErrorResponse(
-                        error="Ошибка сервера", description=None
-                    ).model_dump(exclude_none=True),
-                )
-
-        return handler
-
-
-router = APIRouter(prefix="/cars", tags=["cars"], route_class=CarsRoute)
-
-
-async def get_transaction() -> AsyncIterator[AsyncConnection]:
-    async with engine.begin() as tx:
-        yield tx
+router = APIRouter(prefix="/cars", tags=["cars"], route_class=ErrorResponseRoute)
 
 
 def get_repository() -> CarsRepository:
     return PostgresCarsRepository()
 
 
+def get_maintenance_repository() -> MaintenanceRepository:
+    return PostgresMaintenanceRepository()
+
+
 def get_service(
     repository: Annotated[CarsRepository, Depends(get_repository)],
+    maintenance_repository: Annotated[
+        MaintenanceRepository, Depends(get_maintenance_repository)
+    ],
 ) -> CarsService:
-    return CarsService(repository)
+    return CarsService(repository, MaintenanceService(maintenance_repository, repository))
 
 
-Transaction = Annotated[AsyncConnection, Depends(get_transaction)]
 Service = Annotated[CarsService, Depends(get_service)]
-CarId = Annotated[int, Path(gt=0, description="Идентификатор автомобиля")]
-Limit = Annotated[int, Query(ge=1, le=1000)]
-Offset = Annotated[int, Query(ge=0)]
-
-ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
-    status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse},
-    status.HTTP_500_INTERNAL_SERVER_ERROR: {"model": ErrorResponse},
-}
-NOT_FOUND_RESPONSES = {
-    **ERROR_RESPONSES,
-    status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
-}
 
 
 @router.post(
@@ -123,22 +71,6 @@ async def get_nearby_cars(
         )
     except InvalidCarDataError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-
-
-# /maintenance должен идти перед /{car_id}.
-@router.get(
-    "/maintenance",
-    operation_id="get_cars_for_maintenance",
-    response_model=CarsMaintenanceResponse,
-    responses=ERROR_RESPONSES,
-)
-async def get_cars_for_maintenance(
-    tx: Transaction,
-    service: Service,
-    limit: Limit = 100,
-    offset: Offset = 0,
-) -> CarsMaintenanceResponse:
-    return await service.get_maintenance(tx, limit=limit, offset=offset)
 
 
 @router.get(
@@ -167,27 +99,3 @@ async def update_car_state(
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except InvalidCarDataError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-
-
-@router.put(
-    "/{car_id}/maintenance",
-    operation_id="update_car_maintenance",
-    status_code=status.HTTP_204_NO_CONTENT,
-    response_model=None,
-    responses={
-        **NOT_FOUND_RESPONSES,
-        status.HTTP_409_CONFLICT: {"model": ErrorResponse},
-    },
-)
-async def update_car_maintenance(
-    car_id: CarId,
-    request: MaintenanceUpdateRequest,
-    tx: Transaction,
-    service: Service,
-) -> None:
-    try:
-        await service.update_maintenance(tx, car_id, request.state)
-    except CarNotFoundError as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
-    except CarConflictError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc

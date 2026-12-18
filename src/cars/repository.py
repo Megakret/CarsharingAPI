@@ -1,10 +1,9 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from src.generated.schemas import BoundingBox, Car, Car1, CarModel, CarState, State
+from src.generated.schemas import BoundingBox, Car, CarModel, CarState, State
 
 
 class CarNotFoundError(Exception):
@@ -12,10 +11,6 @@ class CarNotFoundError(Exception):
 
 
 class InvalidCarDataError(ValueError):
-    pass
-
-
-class CarConflictError(Exception):
     pass
 
 
@@ -30,6 +25,12 @@ class VehicleSnapshot:
 class CarsRepository(ABC):
     @abstractmethod
     async def get_by_id(self, tx: AsyncConnection, car_id: int) -> Car | None:
+        ...
+
+    @abstractmethod
+    async def get_by_ids(
+        self, tx: AsyncConnection, car_ids: list[int]
+    ) -> list[Car]:
         ...
 
     @abstractmethod
@@ -54,38 +55,4 @@ class CarsRepository(ABC):
     async def save_state(
         self, tx: AsyncConnection, car_id: int, state: CarState
     ) -> None:
-        ...
-
-    @abstractmethod
-    async def save_status(
-        self,
-        tx: AsyncConnection,
-        car_id: int,
-        state: State,
-        changed_at: datetime,
-        *,
-        needs_maintenance: bool | None,
-    ) -> None:
-        ...
-
-    @abstractmethod
-    async def refresh_maintenance_flags(
-        self,
-        tx: AsyncConnection,
-        due_before: datetime,
-        *,
-        car_id: int | None = None,
-    ) -> None:
-        ...
-
-    @abstractmethod
-    async def get_maintenance(
-        self,
-        tx: AsyncConnection,
-        *,
-        fuel_threshold: int,
-        battery_threshold: int,
-        limit: int,
-        offset: int,
-    ) -> list[Car1]:
         ...

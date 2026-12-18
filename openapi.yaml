@@ -1590,19 +1590,21 @@ components:
       type: object
       required:
         - location
-        - fuel_reserve
         - mileage
       properties:
         location:
           $ref: '#/components/schemas/Coordinates'
         fuel_reserve:
-          type: number
-          format: float
+          type: integer
           description: Запас топлива в литрах
         mileage:
-          type: number
-          format: float
+          type: integer
           description: Пробег автомобиля в километрах
+        battery_level:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Уровень заряда батареи в процентах
     RatesPostResponse:
       type: object
       properties:
@@ -1736,7 +1738,6 @@ components:
         name:
           type: string
           minLength: 1
-          maxLength: 100
           description: Название API ключа
         role:
           type: string

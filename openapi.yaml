@@ -996,18 +996,23 @@ paths:
             type: string
             minLength: 1
             maxLength: 100
-          description: Фильтр по названию парковки
+          description: Поиск по части названия парковки без учёта регистра
           allowEmptyValue: false
         - name: limit
           in: query
           required: false
           schema:
             type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
         - name: offset
           in: query
           required: false
           schema:
             type: integer
+            minimum: 0
+            default: 0
       operationId: get_nearby_parkings
       responses:
         '200':
@@ -1675,8 +1680,8 @@ components:
         - location
       properties:
         id:
-          type: number
-          format: integer
+          type: integer
+          format: int64
           description: Идентификатор парковки
         name:
           type: string
@@ -1701,16 +1706,16 @@ components:
               - parking
             properties:
               id:
-                type: number
-                format: integer
+                type: integer
+                format: int64
               parking:
                 $ref: '#/components/schemas/Parking'
     ParkingPostResponse:
       type: object
       properties:
         id:
-          type: number
-          format: integer
+          type: integer
+          format: int64
         parking:
           $ref: '#/components/schemas/Parking'
     MaintenanceUpdateRequest:

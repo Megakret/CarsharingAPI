@@ -186,14 +186,14 @@ class NearbyParkingsRequest(BaseModel):
 
 
 class Parking(BaseModel):
-    id: float | None = Field(None, description='Идентификатор парковки')
+    id: int | None = Field(None, description='Идентификатор парковки')
     name: str = Field(..., description='Название парковки')
     address: str | None = Field(None, description='Адрес парковки')
     location: Coordinates
 
 
 class Parking1(BaseModel):
-    id: float
+    id: int
     parking: Parking
 
 
@@ -202,7 +202,7 @@ class NearbyParkingsResponse(BaseModel):
 
 
 class ParkingPostResponse(BaseModel):
-    id: float | None = None
+    id: int | None = None
     parking: Parking | None = None
 
 

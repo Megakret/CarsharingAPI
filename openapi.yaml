@@ -1477,12 +1477,17 @@ components:
     DocumentsVerificationStatus:
       type: object
       required:
-        - status
+        - passport_status
+        - driver_license_status
       properties:
-        status:
+        passport_status:
           type: string
           enum: [pending, approved, rejected]
-          description: Статус проверки документов
+          description: Статус проверки паспорта
+        driver_license_status:
+          type: string
+          enum: [pending, approved, rejected]
+          description: Статус проверки водительского удостоверения
     ErrorResponse:
       type: object
       required:

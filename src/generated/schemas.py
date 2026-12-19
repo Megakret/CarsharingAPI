@@ -51,7 +51,10 @@ class Status(Enum):
 
 
 class DocumentsVerificationStatus(BaseModel):
-    status: Status = Field(..., description='Статус проверки документов')
+    passport_status: Status = Field(..., description='Статус проверки паспорта')
+    driver_license_status: Status = Field(
+        ..., description='Статус проверки водительского удостоверения'
+    )
 
 
 class ErrorResponse(BaseModel):

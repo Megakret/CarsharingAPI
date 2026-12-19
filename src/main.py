@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from src.api_keys.router import router as api_keys_router
 from src.cars.router import router as cars_router
+from src.commands.router import router as commands_router
 from src.database import engine
 from src.maintenance.router import router as maintenance_router
 from src.rates.router import router as rates_router
@@ -23,4 +24,5 @@ app.include_router(users_router)
 app.include_router(api_keys_router)
 # /cars/maintenance должен идти перед /cars/{car_id}.
 app.include_router(maintenance_router)
+app.include_router(commands_router)
 app.include_router(cars_router)

@@ -1,0 +1,68 @@
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from src.cars.repository import (
+    CarNotFoundError,
+    CarsRepository,
+    InvalidCarDataError,
+)
+from src.generated.schemas import (
+    BoundingBox,
+    Car,
+    CarState,
+    NearbyCarsResponse,
+)
+from src.maintenance.service import MaintenanceService
+
+
+class CarsService:
+    def __init__(
+        self, repository: CarsRepository, maintenance: MaintenanceService
+    ) -> None:
+        self._repository = repository
+        self._maintenance = maintenance
+
+    async def get_car(self, tx: AsyncConnection, car_id: int) -> Car:
+        await self._maintenance.refresh_due(tx, car_id)
+        car = await self._repository.get_by_id(tx, car_id)
+        if car is None:
+            raise CarNotFoundError("Автомобиль не найден")
+        return car
+
+    async def get_nearby(
+        self,
+        tx: AsyncConnection,
+        bounding_box: BoundingBox,
+        *,
+        model_name: str | None,
+        limit: int,
+        offset: int,
+    ) -> NearbyCarsResponse:
+        if (
+            bounding_box.min_latitude > bounding_box.max_latitude
+            or bounding_box.min_longitude > bounding_box.max_longitude
+        ):
+            raise InvalidCarDataError(
+                "Минимальные координаты не должны превышать максимальные"
+            )
+        await self._maintenance.refresh_due(tx)
+        cars = await self._repository.get_nearby(
+            tx, bounding_box, model_name=model_name, limit=limit, offset=offset
+        )
+        return NearbyCarsResponse(cars=cars)
+
+    async def update_state(
+        self, tx: AsyncConnection, car_id: int, state: CarState
+    ) -> None:
+        vehicle = await self._repository.get_for_update(tx, car_id)
+        if vehicle is None:
+            raise CarNotFoundError("Автомобиль не найден")
+        if vehicle.mileage is not None and state.mileage < vehicle.mileage:
+            raise InvalidCarDataError("Пробег автомобиля не может уменьшаться")
+        if vehicle.energy_type == "electric" and state.fuel_reserve is not None:
+            raise InvalidCarDataError("У электромобиля нельзя указать запас топлива")
+        if vehicle.energy_type == "fuel" and state.battery_level is not None:
+            raise InvalidCarDataError("У автомобиля с ДВС нельзя указать заряд батареи")
+        await self._repository.save_state(tx, car_id, state)
+        if vehicle.status is None:
+            await self._maintenance.initialize_status(tx, car_id)
+        await self._maintenance.refresh_due(tx, car_id)

@@ -88,3 +88,13 @@ NOT_FOUND_RESPONSES = {
     **ERROR_RESPONSES,
     status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
 }
+AUTH_RESPONSES = {
+    **ERROR_RESPONSES,
+    status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse},
+    status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
+}
+AUTH_NOT_FOUND_RESPONSES = {
+    **NOT_FOUND_RESPONSES,
+    status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse},
+    status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
+}

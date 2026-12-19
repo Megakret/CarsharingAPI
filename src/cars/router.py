@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from src.auth import ApiKeyIdentity, require_api_key_role
 from src.cars.postgres_repository import PostgresCarsRepository
 from src.cars.repository import (
     CarNotFoundError,
@@ -16,6 +17,7 @@ from src.generated.schemas import (
     NearbyCarsResponse,
 )
 from src.http import (
+    AUTH_NOT_FOUND_RESPONSES,
     ERROR_RESPONSES,
     NOT_FOUND_RESPONSES,
     CarId,
@@ -27,6 +29,7 @@ from src.http import (
 from src.maintenance.postgres_repository import PostgresMaintenanceRepository
 from src.maintenance.repository import MaintenanceRepository
 from src.maintenance.service import MaintenanceService
+from src.tables.tables import ApiKeyRole
 
 router = APIRouter(prefix="/cars", tags=["cars"], route_class=ErrorResponseRoute)
 
@@ -49,6 +52,7 @@ def get_service(
 
 
 Service = Annotated[CarsService, Depends(get_service)]
+Sensor = Annotated[ApiKeyIdentity, Depends(require_api_key_role(ApiKeyRole.sensor))]
 
 
 @router.post(
@@ -88,10 +92,14 @@ async def get_car(car_id: CarId, tx: Transaction, service: Service) -> Car:
     operation_id="update_car_state",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
-    responses=NOT_FOUND_RESPONSES,
+    responses=AUTH_NOT_FOUND_RESPONSES,
 )
 async def update_car_state(
-    car_id: CarId, state: CarState, tx: Transaction, service: Service
+    car_id: CarId,
+    state: CarState,
+    tx: Transaction,
+    service: Service,
+    _sensor: Sensor,
 ) -> None:
     try:
         await service.update_state(tx, car_id, state)

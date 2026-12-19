@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from src.auth import ApiKeyIdentity, require_api_key_role
 from src.cars.postgres_repository import PostgresCarsRepository
 from src.cars.repository import CarNotFoundError, CarsRepository
 from src.generated.schemas import (
@@ -11,8 +12,8 @@ from src.generated.schemas import (
     RepairRequirementUpdateRequest,
 )
 from src.http import (
-    ERROR_RESPONSES,
-    NOT_FOUND_RESPONSES,
+    AUTH_NOT_FOUND_RESPONSES,
+    AUTH_RESPONSES,
     CarId,
     ErrorResponseRoute,
     Limit,
@@ -22,6 +23,7 @@ from src.http import (
 from src.maintenance.postgres_repository import PostgresMaintenanceRepository
 from src.maintenance.repository import MaintenanceConflictError, MaintenanceRepository
 from src.maintenance.service import MaintenanceService
+from src.tables.tables import ApiKeyRole
 
 router = APIRouter(
     prefix="/cars", tags=["maintenance"], route_class=ErrorResponseRoute
@@ -44,17 +46,21 @@ def get_service(
 
 
 Service = Annotated[MaintenanceService, Depends(get_service)]
+Maintenance = Annotated[
+    ApiKeyIdentity, Depends(require_api_key_role(ApiKeyRole.maintenance))
+]
 
 
 @router.get(
     "/maintenance",
     operation_id="get_cars_for_maintenance",
     response_model=CarsMaintenanceResponse,
-    responses=ERROR_RESPONSES,
+    responses=AUTH_RESPONSES,
 )
 async def get_cars_for_maintenance(
     tx: Transaction,
     service: Service,
+    _maintenance: Maintenance,
     limit: Limit = 100,
     offset: Offset = 0,
 ) -> CarsMaintenanceResponse:
@@ -67,7 +73,7 @@ async def get_cars_for_maintenance(
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
     responses={
-        **NOT_FOUND_RESPONSES,
+        **AUTH_NOT_FOUND_RESPONSES,
         status.HTTP_409_CONFLICT: {"model": ErrorResponse},
     },
 )
@@ -76,6 +82,7 @@ async def update_car_maintenance(
     request: MaintenanceUpdateRequest,
     tx: Transaction,
     service: Service,
+    _maintenance: Maintenance,
 ) -> None:
     try:
         await service.update_maintenance(tx, car_id, request.state)
@@ -90,13 +97,14 @@ async def update_car_maintenance(
     operation_id="set_car_repair_requirement",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
-    responses=NOT_FOUND_RESPONSES,
+    responses=AUTH_NOT_FOUND_RESPONSES,
 )
 async def set_car_repair_requirement(
     car_id: CarId,
     request: RepairRequirementUpdateRequest,
     tx: Transaction,
     service: Service,
+    _maintenance: Maintenance,
 ) -> None:
     try:
         await service.set_repair_requirement(tx, car_id, request.require_repair)

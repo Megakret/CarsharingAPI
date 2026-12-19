@@ -5,11 +5,16 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from src.generated.schemas import BillingUnit, Rate
 
 
+class InvalidRateError(Exception):
+    """Запрошенное изменение тарифа нарушает ограничения домена."""
+
+
 class RatesRepository(ABC):
     """Интерфейс доступа к тарифам.
 
     Все методы принимают `tx` — соединение SQLAlchemy с уже открытой
     транзакцией. Управление транзакцией остаётся на стороне вызывающего кода.
+    Изменения, нарушающие ограничения домена, вызывают InvalidRateError.
     """
 
     @abstractmethod

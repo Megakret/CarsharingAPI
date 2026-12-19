@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
+from src.auth import AuthUser, require_role
 from src.generated.schemas import (
     BillingUnit,
     ErrorResponse,
@@ -9,10 +10,16 @@ from src.generated.schemas import (
     RatesGetResponse,
     RatesPostResponse,
 )
-from src.http import ErrorResponseRoute, Transaction
+from src.http import (
+    AUTH_NOT_FOUND_RESPONSES,
+    AUTH_RESPONSES,
+    ErrorResponseRoute,
+    Transaction,
+)
 from src.rates.postgres_repository import PostgresRatesRepository
 from src.rates.repository import InvalidRateError, RatesRepository
 from src.rates.service import RateNotFoundError, RatesService
+from src.tables.tables import UserRole
 
 router = APIRouter(prefix="/rates", tags=["rates"], route_class=ErrorResponseRoute)
 
@@ -29,6 +36,7 @@ def get_rates_service(
 
 Service = Annotated[RatesService, Depends(get_rates_service)]
 RateId = Annotated[int, Path(description="Идентификатор тарифа")]
+Admin = Annotated[AuthUser, Depends(require_role(UserRole.admin))]
 
 
 @router.get(
@@ -62,16 +70,13 @@ async def get_rates(
     operation_id="create_rate",
     response_model=RatesPostResponse,
     status_code=status.HTTP_201_CREATED,
-    responses={
-        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse},
-        status.HTTP_500_INTERNAL_SERVER_ERROR: {"model": ErrorResponse},
-    },
+    responses=AUTH_RESPONSES,
 )
 async def create_rate(
     rate: Rate,
     tx: Transaction,
     service: Service,
+    _admin: Admin,
 ) -> RatesPostResponse:
     try:
         return await service.create_rate(tx, rate)
@@ -111,18 +116,14 @@ async def get_rate(
     operation_id="update_rate",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
-    responses={
-        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
-        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse},
-        status.HTTP_500_INTERNAL_SERVER_ERROR: {"model": ErrorResponse},
-    },
+    responses=AUTH_NOT_FOUND_RESPONSES,
 )
 async def update_rate(
     rate_id: RateId,
     rate: Rate,
     tx: Transaction,
     service: Service,
+    _admin: Admin,
 ) -> None:
     try:
         await service.update_rate(tx, rate_id, rate)
@@ -143,17 +144,13 @@ async def update_rate(
     operation_id="delete_rate",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
-    responses={
-        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
-        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse},
-        status.HTTP_500_INTERNAL_SERVER_ERROR: {"model": ErrorResponse},
-    },
+    responses=AUTH_NOT_FOUND_RESPONSES,
 )
 async def delete_rate(
     rate_id: RateId,
     tx: Transaction,
     service: Service,
+    _admin: Admin,
 ) -> None:
     try:
         await service.delete_rate(tx, rate_id)

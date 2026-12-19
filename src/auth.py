@@ -16,15 +16,20 @@ from typing import Annotated, Any
 
 import bcrypt
 import jwt
-from fastapi import Depends, Header, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, HTTPException, status
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, or_, select
 
 from src.config.config import SETTINGS
 from src.database import engine
 from src.tables.tables import ApiKeyRole, UserRole, api_keys
 
-_bearer_scheme = HTTPBearer(auto_error=False)
+_bearer_scheme = HTTPBearer(
+    auto_error=False, scheme_name="bearerAuth", bearerFormat="JWT"
+)
+_api_key_scheme = APIKeyHeader(
+    name="X-Api-Key", auto_error=False, scheme_name="apiKeyAuth"
+)
 
 
 @dataclass(frozen=True)
@@ -139,7 +144,7 @@ def require_api_key_role(
     """Вернуть зависимость, проверяющую `X-Api-Key` и роль ключа."""
 
     async def dependency(
-        api_key: Annotated[str | None, Header(alias="X-Api-Key")] = None,
+        api_key: Annotated[str | None, Depends(_api_key_scheme)] = None,
     ) -> ApiKeyIdentity:
         if api_key is None:
             raise HTTPException(

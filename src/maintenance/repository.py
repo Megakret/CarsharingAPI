@@ -25,18 +25,12 @@ class MaintenanceRepository(ABC):
         car_id: int,
         state: State,
         changed_at: datetime,
-        *,
-        needs_maintenance: bool | None,
     ) -> None:
         ...
 
     @abstractmethod
-    async def refresh_maintenance_flags(
-        self,
-        tx: AsyncConnection,
-        due_before: datetime,
-        *,
-        car_id: int | None = None,
+    async def set_repair_requirement(
+        self, tx: AsyncConnection, car_id: int, require_repair: bool
     ) -> None:
         ...
 
@@ -45,6 +39,7 @@ class MaintenanceRepository(ABC):
         self,
         tx: AsyncConnection,
         *,
+        due_before: datetime,
         fuel_threshold: int,
         battery_threshold: int,
         limit: int,

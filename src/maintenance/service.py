@@ -18,30 +18,20 @@ class MaintenanceService:
         self._repository = repository
         self._cars_repository = cars_repository
 
-    async def refresh_due(
-        self, tx: AsyncConnection, car_id: int | None = None
-    ) -> None:
-        await self._repository.refresh_maintenance_flags(
-            tx,
-            datetime.now(timezone.utc) - MAINTENANCE_INTERVAL,
-            car_id=car_id,
-        )
-
     async def initialize_status(self, tx: AsyncConnection, car_id: int) -> None:
         await self._repository.save_status(
             tx,
             car_id,
             State.available,
             datetime.now(timezone.utc),
-            needs_maintenance=None,
         )
 
     async def get_maintenance(
         self, tx: AsyncConnection, *, limit: int, offset: int
     ) -> CarsMaintenanceResponse:
-        await self.refresh_due(tx)
         candidates = await self._repository.get_maintenance(
             tx,
+            due_before=datetime.now(timezone.utc) - MAINTENANCE_INTERVAL,
             fuel_threshold=FUEL_THRESHOLD_LITRES,
             battery_threshold=BATTERY_THRESHOLD_PERCENT,
             limit=limit,
@@ -73,15 +63,17 @@ class MaintenanceService:
             )
         if vehicle.status is state:
             return
-        needs_maintenance = None
-        if state is State.on_maintenance:
-            needs_maintenance = True
-        elif vehicle.status is State.on_maintenance:
-            needs_maintenance = False
         await self._repository.save_status(
             tx,
             car_id,
             state,
             datetime.now(timezone.utc),
-            needs_maintenance=needs_maintenance,
         )
+
+    async def set_repair_requirement(
+        self, tx: AsyncConnection, car_id: int, require_repair: bool
+    ) -> None:
+        vehicle = await self._cars_repository.get_for_update(tx, car_id)
+        if vehicle is None:
+            raise CarNotFoundError("Автомобиль не найден")
+        await self._repository.set_repair_requirement(tx, car_id, require_repair)

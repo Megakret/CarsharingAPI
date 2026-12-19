@@ -7,7 +7,7 @@ from src.generated.schemas import (
     RatesGetResponse,
     RatesPostResponse,
 )
-from src.rates.repository import RatesRepository
+from src.rates.repository import InvalidRateError, RatesRepository
 
 
 class RateNotFoundError(Exception):
@@ -47,6 +47,7 @@ class RatesService:
         return rate
 
     async def create_rate(self, tx: AsyncConnection, rate: Rate) -> RatesPostResponse:
+        _validate_rate(rate)
         created = await self._repository.create(
             tx,
             rate.model_copy(update={"id": None}),
@@ -54,6 +55,7 @@ class RatesService:
         return RatesPostResponse(id=created.id, rate=created)
 
     async def update_rate(self, tx: AsyncConnection, rate_id: int, rate: Rate) -> None:
+        _validate_rate(rate)
         updated = await self._repository.update(
             tx,
             rate_id,
@@ -66,3 +68,10 @@ class RatesService:
         deleted = await self._repository.delete(tx, rate_id)
         if not deleted:
             raise RateNotFoundError(rate_id)
+
+
+def _validate_rate(rate: Rate) -> None:
+    if len(rate.name) > 255 or "\x00" in rate.name:
+        raise InvalidRateError("Некорректное название тарифа")
+    if not 0 <= rate.cost_per_unit <= 99_999_999.99:
+        raise InvalidRateError("Стоимость должна быть от 0 до 99 999 999,99 копейки")

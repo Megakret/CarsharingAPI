@@ -1,10 +1,7 @@
-from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.ext.asyncio import AsyncConnection
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
-from src.database import engine
 from src.generated.schemas import (
     BillingUnit,
     ErrorResponse,
@@ -12,20 +9,16 @@ from src.generated.schemas import (
     RatesGetResponse,
     RatesPostResponse,
 )
-from src.rates.repository import RatesRepository
+from src.http import ErrorResponseRoute, Transaction
+from src.rates.postgres_repository import PostgresRatesRepository
+from src.rates.repository import InvalidRateError, RatesRepository
 from src.rates.service import RateNotFoundError, RatesService
 
-router = APIRouter(prefix="/rates", tags=["rates"])
-
-
-async def get_transaction() -> AsyncIterator[AsyncConnection]:
-    async with engine.begin() as tx:
-        yield tx
+router = APIRouter(prefix="/rates", tags=["rates"], route_class=ErrorResponseRoute)
 
 
 def get_repository() -> RatesRepository:
-    # TODO: вернуть PostgresRatesRepository, когда появится схема БД.
-    raise NotImplementedError("RatesRepository implementation is not configured yet")
+    return PostgresRatesRepository()
 
 
 def get_rates_service(
@@ -34,12 +27,13 @@ def get_rates_service(
     return RatesService(repository)
 
 
-Transaction = Annotated[AsyncConnection, Depends(get_transaction)]
 Service = Annotated[RatesService, Depends(get_rates_service)]
+RateId = Annotated[int, Path(description="Идентификатор тарифа")]
 
 
 @router.get(
     "",
+    operation_id="get_rates",
     response_model=RatesGetResponse,
     responses={
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse},
@@ -65,6 +59,7 @@ async def get_rates(
 
 @router.post(
     "",
+    operation_id="create_rate",
     response_model=RatesPostResponse,
     status_code=status.HTTP_201_CREATED,
     responses={
@@ -78,11 +73,18 @@ async def create_rate(
     tx: Transaction,
     service: Service,
 ) -> RatesPostResponse:
-    return await service.create_rate(tx, rate)
+    try:
+        return await service.create_rate(tx, rate)
+    except InvalidRateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get(
     "/{rate_id}",
+    operation_id="get_rate",
     response_model=Rate,
     responses={
         status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
@@ -91,7 +93,7 @@ async def create_rate(
     },
 )
 async def get_rate(
-    rate_id: int,
+    rate_id: RateId,
     tx: Transaction,
     service: Service,
 ) -> Rate:
@@ -106,6 +108,7 @@ async def get_rate(
 
 @router.put(
     "/{rate_id}",
+    operation_id="update_rate",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
     responses={
@@ -116,7 +119,7 @@ async def get_rate(
     },
 )
 async def update_rate(
-    rate_id: int,
+    rate_id: RateId,
     rate: Rate,
     tx: Transaction,
     service: Service,
@@ -128,10 +131,16 @@ async def update_rate(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Тариф не найден",
         ) from exc
+    except InvalidRateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
 
 
 @router.delete(
     "/{rate_id}",
+    operation_id="delete_rate",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
     responses={
@@ -142,7 +151,7 @@ async def update_rate(
     },
 )
 async def delete_rate(
-    rate_id: int,
+    rate_id: RateId,
     tx: Transaction,
     service: Service,
 ) -> None:
@@ -152,4 +161,9 @@ async def delete_rate(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Тариф не найден",
+        ) from exc
+    except InvalidRateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
         ) from exc

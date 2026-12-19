@@ -9,6 +9,7 @@ dependencies = [
     "psycopg-pool>=3.3.4",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.15.0",
+    "sqlalchemy[asyncio]>=2.0.59",
     "pyjwt>=2.8.0",
     "sqlalchemy>=2.0.59",
 ]

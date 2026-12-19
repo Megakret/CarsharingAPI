@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection
+from starlette.types import Message, Receive, Scope, Send
 
 from src.database import engine
 from src.generated.schemas import ErrorResponse
@@ -41,16 +42,32 @@ class ErrorResponseRoute(APIRoute):
                         error="Ошибка валидации", description=description
                     ).model_dump(exclude_none=True),
                 )
-            except SQLAlchemyError:
-                logger.exception("Ошибка доступа к базе данных")
-                return JSONResponse(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    content=ErrorResponse(
-                        error="Ошибка сервера", description=None
-                    ).model_dump(exclude_none=True),
-                )
 
         return handler
+
+    async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
+        # Фиксация транзакции происходит за пределами get_route_handler.
+        response_started = False
+
+        async def send_response(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await super().handle(scope, receive, send_response)
+        except SQLAlchemyError as exc:
+            if response_started:
+                raise
+            logger.error("Ошибка доступа к базе данных (%s)", type(exc).__name__)
+            response = JSONResponse(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                content=ErrorResponse(
+                    error="Ошибка сервера", description=None
+                ).model_dump(exclude_none=True),
+            )
+            await response(scope, receive, send)
 
 
 async def get_transaction() -> AsyncIterator[AsyncConnection]:
@@ -58,7 +75,7 @@ async def get_transaction() -> AsyncIterator[AsyncConnection]:
         yield tx
 
 
-Transaction = Annotated[AsyncConnection, Depends(get_transaction)]
+Transaction = Annotated[AsyncConnection, Depends(get_transaction, scope="function")]
 CarId = Annotated[int, Path(gt=0, description="Идентификатор автомобиля")]
 Limit = Annotated[int, Query(ge=1, le=1000)]
 Offset = Annotated[int, Query(ge=0)]

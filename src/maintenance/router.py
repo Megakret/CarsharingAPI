@@ -8,6 +8,7 @@ from src.generated.schemas import (
     CarsMaintenanceResponse,
     ErrorResponse,
     MaintenanceUpdateRequest,
+    RepairRequirementUpdateRequest,
 )
 from src.http import (
     ERROR_RESPONSES,
@@ -82,3 +83,22 @@ async def update_car_maintenance(
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except MaintenanceConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+
+@router.put(
+    "/{car_id}/repair",
+    operation_id="set_car_repair_requirement",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
+    responses=NOT_FOUND_RESPONSES,
+)
+async def set_car_repair_requirement(
+    car_id: CarId,
+    request: RepairRequirementUpdateRequest,
+    tx: Transaction,
+    service: Service,
+) -> None:
+    try:
+        await service.set_repair_requirement(tx, car_id, request.require_repair)
+    except CarNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc

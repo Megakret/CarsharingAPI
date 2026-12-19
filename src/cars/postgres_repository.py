@@ -59,7 +59,7 @@ def _car_query() -> Select[Any]:
         models.c.base_price.label("start_cost"),
         models.c.brand,
         models.c.name.label("model_name"),
-        vehicles.c.needs_maintenance,
+        vehicles.c.require_repair,
     ).join(models, models.c.id == vehicles.c.model_id)
 
 
@@ -69,7 +69,7 @@ def _car(row: RowMapping) -> Car:
         start_cost=row["start_cost"],
         brand=row["brand"],
         model_name=row["model_name"],
-        needs_maintenance=row["needs_maintenance"],
+        require_repair=row["require_repair"],
     )
 
 

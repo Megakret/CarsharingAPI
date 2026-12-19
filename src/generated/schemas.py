@@ -51,7 +51,20 @@ class Status(Enum):
 
 
 class DocumentsVerificationStatus(BaseModel):
-    status: Status = Field(..., description='Статус проверки документов')
+    passport_status: Status = Field(..., description='Статус проверки паспорта')
+    driver_license_status: Status = Field(
+        ..., description='Статус проверки водительского удостоверения'
+    )
+
+
+class DocumentType(Enum):
+    passport = 'passport'
+    driver_license = 'driver_license'
+
+
+class DocumentApproveRequest(BaseModel):
+    series: str = Field(..., pattern=r'^\d{4}$', description='Серия документа (4 цифры)')
+    number: str = Field(..., pattern=r'^\d{6}$', description='Номер документа (6 цифр)')
 
 
 class ErrorResponse(BaseModel):
@@ -138,8 +151,8 @@ class Car(BaseModel):
     brand: str = Field(..., description='Название марки автомобиля')
     model_name: str = Field(..., description='Название модели автомобиля')
     id: int = Field(..., gt=0, description='Идентификатор автомобиля')
-    needs_maintenance: bool = Field(
-        ..., description='Автомобилю требуется техническое обслуживание'
+    require_repair: bool = Field(
+        ..., description='Ручной признак необходимости экстренного ремонта'
     )
 
 
@@ -213,6 +226,12 @@ class State(Enum):
 
 class MaintenanceUpdateRequest(BaseModel):
     state: State = Field(..., description='Новое состояние автомобиля')
+
+
+class RepairRequirementUpdateRequest(BaseModel):
+    require_repair: bool = Field(
+        ..., description='Требуется экстренный ремонт'
+    )
 
 
 class Reason(Enum):

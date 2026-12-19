@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     )
 
     database_url: str
+    jwt_secret: str
+    jwt_algorithm: str = "HS256"
+    jwt_expires_minutes: int = 1440
+    uploads_dir: str = "./uploads"
 
 SETTINGS = Settings()  # pyright: ignore[reportCallIssue]
 SETTINGS.database_url = make_url(SETTINGS.database_url).set(

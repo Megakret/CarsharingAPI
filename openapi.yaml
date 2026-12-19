@@ -196,6 +196,182 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /users/{user_id}/scans/{document_type}:
+    get:
+      summary: 'Получить скан документа пользователя'
+      description: 'Админ получает скан документа в формате PDF'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор пользователя
+        - name: document_type
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/DocumentType'
+          description: Тип документа
+      operationId: get_document_scan
+      responses:
+        '200':
+          description: Скан документа (PDF)
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: У пользователя нет прав
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Пользователь или скан не найдены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /users/{user_id}/{document_type}/approve:
+    post:
+      summary: 'Подтвердить документ пользователя'
+      description: 'Админ заполняет серию и номер и подтверждает документ'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор пользователя
+        - name: document_type
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/DocumentType'
+          description: Тип документа
+      operationId: approve_document
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentApproveRequest'
+      responses:
+        '204':
+          description: Документ подтверждён
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: У пользователя нет прав
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Документ с такими серией и номером уже зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /users/{user_id}/{document_type}/reject:
+    post:
+      summary: 'Отклонить документ пользователя'
+      description: 'Админ отклоняет документ'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор пользователя
+        - name: document_type
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/DocumentType'
+          description: Тип документа
+      operationId: reject_document
+      responses:
+        '204':
+          description: Документ отклонён
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: У пользователя нет прав
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /cars/nearby:
     post:
       summary: Пользователь получает список ближайших автомобиля
@@ -1488,6 +1664,23 @@ components:
           type: string
           enum: [pending, approved, rejected]
           description: Статус проверки водительского удостоверения
+    DocumentType:
+      type: string
+      enum: [passport, driver_license]
+    DocumentApproveRequest:
+      type: object
+      required:
+        - series
+        - number
+      properties:
+        series:
+          type: string
+          pattern: '^\d{4}$'
+          description: Серия документа (4 цифры)
+        number:
+          type: string
+          pattern: '^\d{6}$'
+          description: Номер документа (6 цифр)
     ErrorResponse:
       type: object
       required:

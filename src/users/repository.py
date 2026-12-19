@@ -55,3 +55,27 @@ class UsersRepository(ABC):
         self, tx: AsyncConnection, user_id: int
     ) -> DocumentStatus | None:
         """Вернуть статус проверки водительского удостоверения или None."""
+
+    @abstractmethod
+    async def upsert_passport(
+        self,
+        tx: AsyncConnection,
+        *,
+        user_id: int,
+        series: str | None,
+        number: str | None,
+        status: DocumentStatus,
+    ) -> None:
+        """Создать/обновить паспорт и проставить статус проверки."""
+
+    @abstractmethod
+    async def upsert_driver_license(
+        self,
+        tx: AsyncConnection,
+        *,
+        user_id: int,
+        series: str | None,
+        number: str | None,
+        status: DocumentStatus,
+    ) -> None:
+        """Создать/обновить водительское удостоверение и проставить статус."""

@@ -75,7 +75,7 @@ async def get_transaction() -> AsyncIterator[AsyncConnection]:
         yield tx
 
 
-Transaction = Annotated[AsyncConnection, Depends(get_transaction)]
+Transaction = Annotated[AsyncConnection, Depends(get_transaction, scope="function")]
 CarId = Annotated[int, Path(gt=0, description="Идентификатор автомобиля")]
 Limit = Annotated[int, Query(ge=1, le=1000)]
 Offset = Annotated[int, Query(ge=0)]

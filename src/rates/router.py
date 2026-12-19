@@ -1,10 +1,7 @@
-from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
-from sqlalchemy.ext.asyncio import AsyncConnection
 
-from src.database import engine
 from src.generated.schemas import (
     BillingUnit,
     ErrorResponse,
@@ -12,17 +9,12 @@ from src.generated.schemas import (
     RatesGetResponse,
     RatesPostResponse,
 )
-from src.http import ErrorResponseRoute
+from src.http import ErrorResponseRoute, Transaction
 from src.rates.postgres_repository import PostgresRatesRepository
 from src.rates.repository import InvalidRateError, RatesRepository
 from src.rates.service import RateNotFoundError, RatesService
 
 router = APIRouter(prefix="/rates", tags=["rates"], route_class=ErrorResponseRoute)
-
-
-async def get_transaction() -> AsyncIterator[AsyncConnection]:
-    async with engine.begin() as tx:
-        yield tx
 
 
 def get_repository() -> RatesRepository:
@@ -35,7 +27,6 @@ def get_rates_service(
     return RatesService(repository)
 
 
-Transaction = Annotated[AsyncConnection, Depends(get_transaction, scope="function")]
 Service = Annotated[RatesService, Depends(get_rates_service)]
 RateId = Annotated[int, Path(description="Идентификатор тарифа")]
 

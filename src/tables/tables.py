@@ -130,8 +130,8 @@ passports = Table(
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
     ),
-    Column("series", String(4), nullable=False),
-    Column("number", String(6), nullable=False),
+    Column("series", String(4), nullable=True),
+    Column("number", String(6), nullable=True),
     Column("status", document_status, nullable=False, server_default="pending"),
     Column("confirmed_at", DateTime(timezone=True), nullable=True),
     CheckConstraint(
@@ -151,8 +151,8 @@ driver_licenses = Table(
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
     ),
-    Column("series", String(4), nullable=False),
-    Column("number", String(6), nullable=False),
+    Column("series", String(4), nullable=True),
+    Column("number", String(6), nullable=True),
     Column("status", document_status, nullable=False, server_default="pending"),
     Column("confirmed_at", DateTime(timezone=True), nullable=True),
     CheckConstraint(

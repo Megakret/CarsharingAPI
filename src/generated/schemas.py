@@ -136,11 +136,14 @@ class RatesGetResponse(BaseModel):
 
 class Car(BaseModel):
     start_cost: float = Field(
-        ..., description='Стартовая стоимость поездки на автомобиле в копейках'
+        ..., ge=0, description='Стартовая стоимость поездки на автомобиле в рублях'
     )
     brand: str = Field(..., description='Название марки автомобиля')
     model_name: str = Field(..., description='Название модели автомобиля')
-    id: float = Field(..., description='Идентификатор автомобиля')
+    id: int = Field(..., gt=0, description='Идентификатор автомобиля')
+    require_repair: bool = Field(
+        ..., description='Ручной признак необходимости экстренного ремонта'
+    )
 
 
 class RentStartRequest(BaseModel):
@@ -167,8 +170,10 @@ class RentFinishResponse(BaseModel):
 
 class CarState(BaseModel):
     location: Coordinates
-    fuel_reserve: int | None = Field(None, description='Запас топлива в литрах')
-    mileage: int = Field(..., description='Пробег автомобиля в километрах')
+    fuel_reserve: int | None = Field(
+        None, ge=0, le=100, description='Запас топлива в литрах'
+    )
+    mileage: int = Field(..., ge=0, description='Пробег автомобиля в километрах')
     battery_level: int | None = Field(
         None, ge=0, le=100, description='Уровень заряда батареи в процентах'
     )
@@ -211,6 +216,12 @@ class State(Enum):
 
 class MaintenanceUpdateRequest(BaseModel):
     state: State = Field(..., description='Новое состояние автомобиля')
+
+
+class RepairRequirementUpdateRequest(BaseModel):
+    require_repair: bool = Field(
+        ..., description='Требуется экстренный ремонт'
+    )
 
 
 class Reason(Enum):

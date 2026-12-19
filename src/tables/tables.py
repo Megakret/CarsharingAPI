@@ -11,6 +11,7 @@ import enum
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
     Date,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    false,
 )
 
 NAMING_CONVENTION = {
@@ -228,6 +230,7 @@ vehicles = Table(
     metadata,
     Column("id", Integer, primary_key=True),
     Column("registration_number", String(9), nullable=False, unique=True),
+    Column("require_repair", Boolean, nullable=False, server_default=false()),
     Column(
         "model_id",
         Integer,

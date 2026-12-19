@@ -201,7 +201,10 @@ paths:
       summary: Пользователь получает список ближайших автомобиля
       description: >-
         Пользователь передает bounding box и получает список автомобилей внутри него,
-        отсортированный по близости к центру box
+        отсортированный по близости к центру box. Возвращаются только автомобили
+        с текущим статусом available и без незавершенной аренды.
+        Границы прямоугольника включаются в область поиска; минимальные координаты
+        не должны превышать максимальные. model_name ищет подстроку без учета регистра.
       parameters:
         - name: model_name
           in: query
@@ -217,11 +220,16 @@ paths:
           required: false
           schema:
             type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
         - name: offset
           in: query
           required: false
           schema:
             type: integer
+            minimum: 0
+            default: 0
       operationId: get_nearby_cars
       responses:
         '200':
@@ -251,14 +259,16 @@ paths:
   /cars/{car_id}:
     get:
       summary: 'Автомобиль по идентификатору'
-      description: ''
+      description: >-
+        Возвращает марку, модель, стартовую стоимость в рублях и ручной признак
+        экстренного ремонта require_repair. Чтение данных автомобиля не изменяет флаг.
       parameters:
         - name: car_id
           in: path
           required: true
           schema:
-            type: number
-            format: integer
+            type: integer
+            minimum: 1
           description: Идентификатор автомобиля
       operationId: get_car
       responses:
@@ -481,14 +491,19 @@ paths:
       summary: 'Обновить состояние автомобиля'
       security:
         - apiKeyAuth: []
-      description: 'Вызывается датчиками автомобиля'
+      description: >-
+        Вызывается датчиками автомобиля. Сохраняет первые показания или обновляет
+        существующие. Пробег не может уменьшаться. Для электромобиля нельзя указать
+        топливо, для автомобиля с ДВС — заряд батареи. Отсутствующие необязательные
+        поля сохраняют прежние показания, явный null очищает значение. Если истории
+        статусов еще нет, первая запись создается со статусом available.
       parameters:
         - name: car_id
           in: path
           required: true
           schema:
-            type: number
-            format: integer
+            type: integer
+            minimum: 1
           description: Идентификатор автомобиля
       operationId: update_car_state
       responses:
@@ -648,18 +663,29 @@ paths:
       summary: 'Список автомобилей, которым требуется обслуживание'
       security:
         - apiKeyAuth: []
-      description: 'Вызывается службой технического обслуживания'
+      description: >-
+        Возвращает автомобили с ручным флагом require_repair, просроченным плановым ТО,
+        запасом топлива не более 10 литров или зарядом не более 10%.
+        Плановое ТО определяется только по vehicle_status_history: прошло не менее
+        365 дней после завершенного on_maintenance; если завершенного ТО не было —
+        от первой записи истории. Результат вычисления не сохраняется во флаге.
+        При нескольких причинах приоритет у maintenance; refuel также обозначает зарядку.
       parameters:
         - name: limit
           in: query
           required: false
           schema:
             type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
         - name: offset
           in: query
           required: false
           schema:
             type: integer
+            minimum: 0
+            default: 0
       operationId: get_cars_for_maintenance
       responses:
         '200':
@@ -697,17 +723,27 @@ paths:
       summary: 'Изменить состояние обслуживания автомобиля'
       security:
         - apiKeyAuth: []
-      description: 'Вызывается службой технического обслуживания'
+      description: >-
+        Вызывается службой технического обслуживания. Сохраняет историю смены статусов.
+        Переход из on_maintenance в available фиксирует завершение обслуживания.
+        require_repair не изменяется. Повтор того же статуса не создает новую запись.
+        Арендованный автомобиль нельзя перевести на обслуживание (409).
       parameters:
         - name: car_id
           in: path
           required: true
           schema:
-            type: number
-            format: integer
+            type: integer
+            minimum: 1
           description: Идентификатор автомобиля
       operationId: update_car_maintenance
       responses:
+        '409':
+          description: Автомобиль находится в аренде
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '204':
           description: Состояние автомобиля обновлено
         '401':
@@ -746,6 +782,61 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MaintenanceUpdateRequest'
+  /cars/{car_id}/repair:
+    put:
+      summary: 'Установить или снять требование экстренного ремонта'
+      description: >-
+        Изменяет только ручной флаг require_repair. Не меняет статус автомобиля
+        и историю обслуживания. Разрешено отметить неисправность арендованной машины.
+      security:
+        - apiKeyAuth: []
+      operationId: set_car_repair_requirement
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepairRequirementUpdateRequest'
+      responses:
+        '204':
+          description: Требование ремонта обновлено
+        '401':
+          description: Служба технического обслуживания не авторизована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Изменять флаг может только служба технического обслуживания
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /rates:
     get:
       summary: 'Тарифы по которым можно арендовать автомобиль'
@@ -1536,11 +1627,13 @@ components:
         - brand
         - model_name
         - id
+        - require_repair
       properties:
         start_cost:
           type: number
-          format: integer
-          description: Стартовая стоимость поездки на автомобиле в копейках
+          format: double
+          minimum: 0
+          description: Стартовая стоимость поездки на автомобиле в рублях
         brand:
           type: string
           description: Название марки автомобиля
@@ -1548,9 +1641,12 @@ components:
           type: string
           description: Название модели автомобиля
         id:
-          type: number
-          format: integer
+          type: integer
+          minimum: 1
           description: Идентификатор автомобиля
+        require_repair:
+          type: boolean
+          description: Ручной признак необходимости экстренного ремонта
     RentStartRequest:
       type: object
       required:
@@ -1601,12 +1697,17 @@ components:
           $ref: '#/components/schemas/Coordinates'
         fuel_reserve:
           type: integer
+          nullable: true
+          minimum: 0
+          maximum: 100
           description: Запас топлива в литрах
         mileage:
           type: integer
+          minimum: 0
           description: Пробег автомобиля в километрах
         battery_level:
           type: integer
+          nullable: true
           minimum: 0
           maximum: 100
           description: Уровень заряда батареи в процентах
@@ -1679,6 +1780,14 @@ components:
           type: string
           enum: [on_maintenance, available]
           description: Новое состояние автомобиля
+    RepairRequirementUpdateRequest:
+      type: object
+      required:
+        - require_repair
+      properties:
+        require_repair:
+          type: boolean
+          description: Требуется экстренный ремонт
     CarsMaintenanceResponse:
       type: object
       required:

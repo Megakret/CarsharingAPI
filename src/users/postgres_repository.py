@@ -1,7 +1,9 @@
 from datetime import datetime
 
-from sqlalchemy import insert, select
+from sqlalchemy import Table, func, insert, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.sql.dml import Insert
 
 from src.tables.tables import (
     DocumentStatus,
@@ -68,3 +70,52 @@ class PostgresUsersRepository(UsersRepository):
             )
         )
         return result.scalar_one_or_none()
+
+    async def upsert_passport(
+        self,
+        tx: AsyncConnection,
+        *,
+        user_id: int,
+        series: str | None,
+        number: str | None,
+        status: DocumentStatus,
+    ) -> None:
+        await tx.execute(self._upsert_document(passports, user_id, series, number, status))
+
+    async def upsert_driver_license(
+        self,
+        tx: AsyncConnection,
+        *,
+        user_id: int,
+        series: str | None,
+        number: str | None,
+        status: DocumentStatus,
+    ) -> None:
+        await tx.execute(
+            self._upsert_document(driver_licenses, user_id, series, number, status)
+        )
+
+    @staticmethod
+    def _upsert_document(
+        table: Table,
+        user_id: int,
+        series: str | None,
+        number: str | None,
+        status: DocumentStatus,
+    ) -> Insert:
+        stmt = pg_insert(table).values(
+            user_id=user_id,
+            series=series,
+            number=number,
+            status=status,
+            confirmed_at=func.now(),
+        )
+        return stmt.on_conflict_do_update(
+            index_elements=[table.c.user_id],
+            set_={
+                "series": stmt.excluded.series,
+                "number": stmt.excluded.number,
+                "status": stmt.excluded.status,
+                "confirmed_at": stmt.excluded.confirmed_at,
+            },
+        )

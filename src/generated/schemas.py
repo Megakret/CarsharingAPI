@@ -57,6 +57,16 @@ class DocumentsVerificationStatus(BaseModel):
     )
 
 
+class DocumentType(Enum):
+    passport = 'passport'
+    driver_license = 'driver_license'
+
+
+class DocumentApproveRequest(BaseModel):
+    series: str = Field(..., pattern=r'^\d{4}$', description='Серия документа (4 цифры)')
+    number: str = Field(..., pattern=r'^\d{6}$', description='Номер документа (6 цифр)')
+
+
 class ErrorResponse(BaseModel):
     error: str = Field(
         ..., description='Короткий текст ошибки', examples=['Ошибка валидации']

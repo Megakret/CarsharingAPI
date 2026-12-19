@@ -7,6 +7,8 @@
     current: Annotated[AuthUser, Depends(require_role(UserRole.admin))]
 """
 
+import hashlib
+import secrets
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -14,11 +16,13 @@ from typing import Annotated, Any
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import func, or_, select
 
 from src.config.config import SETTINGS
-from src.tables.tables import UserRole
+from src.database import engine
+from src.tables.tables import ApiKeyRole, UserRole, api_keys
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -107,5 +111,65 @@ def require_role(*roles: UserRole) -> Callable[..., Coroutine[Any, Any, AuthUser
                 detail="У пользователя нет прав",
             )
         return user
+
+    return dependency
+
+
+def generate_api_key() -> str:
+    """Сгенерировать случайный API-ключ (возвращается один раз при создании)."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_api_key(raw_key: str) -> str:
+    """Вернуть SHA-256-хэш API-ключа для хранения в `api_keys.key_hash`."""
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class ApiKeyIdentity:
+    """Служба или датчик, опознанные по API-ключу."""
+
+    id: int
+    role: ApiKeyRole
+
+
+def require_api_key_role(
+    *roles: ApiKeyRole,
+) -> Callable[..., Coroutine[Any, Any, ApiKeyIdentity]]:
+    """Вернуть зависимость, проверяющую `X-Api-Key` и роль ключа."""
+
+    async def dependency(
+        api_key: Annotated[str | None, Header(alias="X-Api-Key")] = None,
+    ) -> ApiKeyIdentity:
+        if api_key is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Не авторизован",
+            )
+        key_hash = hash_api_key(api_key)
+        async with engine.connect() as conn:
+            result = await conn.execute(
+                select(api_keys.c.id, api_keys.c.role).where(
+                    api_keys.c.key_hash == key_hash,
+                    api_keys.c.revoked_at.is_(None),
+                    or_(
+                        api_keys.c.expires_at.is_(None),
+                        api_keys.c.expires_at > func.now(),
+                    ),
+                )
+            )
+            row = result.first()
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Не авторизован",
+            )
+        role = row.role
+        if role not in roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Нет доступа",
+            )
+        return ApiKeyIdentity(id=row.id, role=role)
 
     return dependency

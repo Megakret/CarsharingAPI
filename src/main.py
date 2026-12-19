@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from src.database import engine
 from src.rates.router import router as rates_router
+from src.users.router import router as users_router
 
 
 @asynccontextmanager
@@ -15,3 +16,4 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(rates_router)
+app.include_router(users_router)

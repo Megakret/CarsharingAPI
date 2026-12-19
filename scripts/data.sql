@@ -1,0 +1,323 @@
+-- ============================================================================
+-- Тестовое наполнение базы данных Carsharing API.
+--
+-- Суммарно создаёт 1200 записей (не менее 1000) в операционных таблицах:
+--   technical_classes         10
+--   models                    30
+--   rates                     10
+--   users                    150  (1 админ + 149 пользователей)
+--   passports                150
+--   driver_licenses          150  (статусы смещены — есть смешанные)
+--   vehicles                 100
+--   vehicle_states           100
+--   vehicle_passports        100
+--   vehicle_status_history   300  (по 3 периода истории на автомобиль)
+--   rent_sessions             60  (10 активных + 50 завершённых)
+--   parking_lots              15
+--   api_keys                   5
+--   vehicle_commands          20
+--   ИТОГО                  1200
+--
+-- Скрипт идемпотентен: сначала очищает таблицы (TRUNCATE ... RESTART
+-- IDENTITY CASCADE), в конце поднимает identity-последовательности до max(id).
+-- Запуск: psql "$DATABASE_URL" -f scripts/data.sql
+-- ============================================================================
+
+BEGIN;
+
+TRUNCATE TABLE
+    vehicle_status_history,
+    vehicle_commands,
+    api_keys,
+    parking_lots,
+    rent_sessions,
+    vehicle_passports,
+    vehicle_states,
+    vehicles,
+    rates,
+    models,
+    technical_classes,
+    driver_licenses,
+    passports,
+    users
+RESTART IDENTITY CASCADE;
+
+-- ---------------------------------------------------------------------------
+-- Справочник технических классов (10)
+-- ---------------------------------------------------------------------------
+INSERT INTO technical_classes (id, code, name) VALUES
+    (1,  'A', 'Мини'),
+    (2,  'B', 'Малый'),
+    (3,  'C', 'Средний'),
+    (4,  'D', 'Бизнес'),
+    (5,  'E', 'Премиум'),
+    (6,  'F', 'Внедорожник'),
+    (7,  'S', 'Спорт'),
+    (8,  'M', 'Минивэн'),
+    (9,  'J', 'Кроссовер'),
+    (10, 'L', 'Люкс');
+
+-- ---------------------------------------------------------------------------
+-- Модели автомобилей (30)
+-- ---------------------------------------------------------------------------
+INSERT INTO models (
+    id, technical_class_id, brand, body_type, energy_type, fuel_type,
+    engine_power, engine_displacement, transmission_type, seat_count,
+    base_price, name
+) VALUES
+    (1,  2, 'Lada',          'седан',       'fuel',    'petrol', 87,  1596, 'механическая',   5, 900000.00,  'Granta'),
+    (2,  2, 'Lada',          'седан',       'fuel',    'petrol', 106, 1596, 'механическая',   5, 1100000.00, 'Vesta'),
+    (3,  8, 'Lada',          'универсал',   'fuel',    'petrol', 106, 1598, 'механическая',   7, 1300000.00, 'Largus'),
+    (4,  2, 'Kia',           'седан',       'fuel',    'petrol', 123, 1591, 'автоматическая', 5, 1400000.00, 'Rio'),
+    (5,  2, 'Hyundai',       'седан',       'fuel',    'petrol', 123, 1591, 'автоматическая', 5, 1450000.00, 'Solaris'),
+    (6,  9, 'Hyundai',       'кроссовер',   'fuel',    'petrol', 123, 1591, 'автоматическая', 5, 1700000.00, 'Creta'),
+    (7,  2, 'Volkswagen',    'седан',       'fuel',    'petrol', 110, 1598, 'автоматическая', 5, 1500000.00, 'Polo'),
+    (8,  2, 'Skoda',         'лифтбек',     'fuel',    'petrol', 110, 1598, 'автоматическая', 5, 1550000.00, 'Rapid'),
+    (9,  4, 'Toyota',        'седан',       'fuel',    'petrol', 200, 2487, 'автоматическая', 5, 2800000.00, 'Camry'),
+    (10, 3, 'Toyota',        'седан',       'fuel',    'petrol', 122, 1598, 'автоматическая', 5, 1900000.00, 'Corolla'),
+    (11, 4, 'BMW',           'седан',       'fuel',    'petrol', 184, 1998, 'автоматическая', 5, 3800000.00, '3 серия'),
+    (12, 6, 'BMW',           'внедорожник', 'fuel',    'diesel', 249, 2993, 'автоматическая', 5, 6500000.00, 'X5'),
+    (13, 5, 'Mercedes-Benz', 'седан',       'fuel',    'petrol', 194, 1991, 'автоматическая', 5, 5200000.00, 'E-класс'),
+    (14, 6, 'Mercedes-Benz', 'внедорожник', 'fuel',    'diesel', 194, 1950, 'автоматическая', 5, 5800000.00, 'GLC'),
+    (15, 4, 'Audi',          'седан',       'fuel',    'petrol', 150, 1984, 'автоматическая', 5, 3200000.00, 'A4'),
+    (16, 9, 'Audi',          'кроссовер',   'fuel',    'diesel', 163, 1968, 'автоматическая', 5, 4300000.00, 'Q5'),
+    (17, 2, 'Renault',       'седан',       'fuel',    'petrol', 82,  1598, 'механическая',   5, 950000.00,  'Logan'),
+    (18, 9, 'Renault',       'кроссовер',   'fuel',    'diesel', 109, 1461, 'механическая',   5, 1650000.00, 'Duster'),
+    (19, 9, 'Nissan',        'кроссовер',   'fuel',    'petrol', 144, 1997, 'автоматическая', 5, 2000000.00, 'Qashqai'),
+    (20, 9, 'Mazda',         'кроссовер',   'fuel',    'petrol', 150, 1998, 'автоматическая', 5, 2400000.00, 'CX-5'),
+    (21, 4, 'Tesla',         'седан',       'electric', NULL,     283, NULL, 'автоматическая', 5, 4500000.00, 'Model 3'),
+    (22, 9, 'Tesla',         'кроссовер',   'electric', NULL,     283, NULL, 'автоматическая', 5, 5000000.00, 'Model Y'),
+    (23, 3, 'Nissan',        'хэтчбек',     'electric', NULL,     150, NULL, 'автоматическая', 5, 3000000.00, 'Leaf'),
+    (24, 3, 'Toyota',        'хэтчбек',     'hybrid',   'petrol', 122, 1798, 'автоматическая', 5, 2600000.00, 'Prius'),
+    (25, 9, 'Haval',         'кроссовер',   'fuel',    'petrol', 143, 1497, 'автоматическая', 5, 1800000.00, 'Jolion'),
+    (26, 9, 'Geely',         'кроссовер',   'fuel',    'petrol', 150, 1477, 'автоматическая', 5, 1900000.00, 'Coolray'),
+    (27, 9, 'Chery',         'кроссовер',   'fuel',    'petrol', 113, 1498, 'механическая',   5, 1600000.00, 'Tiggo 4'),
+    (28, 6, 'Exeed',         'внедорожник', 'fuel',    'petrol', 186, 1798, 'автоматическая', 5, 2900000.00, 'TXL'),
+    (29, 6, 'УАЗ',           'внедорожник', 'fuel',    'petrol', 150, 2693, 'механическая',   5, 1600000.00, 'Патриот'),
+    (30, 9, 'Volkswagen',    'кроссовер',   'fuel',    'petrol', 150, 1984, 'автоматическая', 5, 2800000.00, 'Tiguan');
+
+-- ---------------------------------------------------------------------------
+-- Тарифы (10): активные (active_to IS NULL) имеют уникальные имена
+-- ---------------------------------------------------------------------------
+INSERT INTO rates (id, name, billing_unit, cost_per_unit, active_from, active_to) VALUES
+    (1,  'Поминутный', 'minute', 1500,   '2024-01-01T00:00:00+03:00', NULL),
+    (2,  'Почасовой',  'hour',   70000,  '2024-01-01T00:00:00+03:00', NULL),
+    (3,  'Суточный',   'hour',   150000, '2024-01-01T00:00:00+03:00', NULL),
+    (4,  'Бизнес',     'minute', 2500,   '2024-06-01T00:00:00+03:00', NULL),
+    (5,  'Эконом',     'minute', 1000,   '2024-01-01T00:00:00+03:00', '2024-05-31T23:59:59+03:00'),
+    (6,  'Пилотный',   'minute', 500,    '2023-01-01T00:00:00+03:00', '2023-12-31T23:59:59+03:00'),
+    (7,  'Ночной',     'hour',   50000,  '2024-01-01T00:00:00+03:00', NULL),
+    (8,  'Выходной',   'hour',   80000,  '2024-01-01T00:00:00+03:00', NULL),
+    (9,  'Премиум',    'minute', 3500,   '2024-06-01T00:00:00+03:00', NULL),
+    (10, 'Тестовый',   'minute', 1,      '2023-06-01T00:00:00+03:00', '2023-11-30T23:59:59+03:00');
+
+-- ---------------------------------------------------------------------------
+-- Пользователи (150): 1 админ + 149 обычных
+-- ---------------------------------------------------------------------------
+INSERT INTO users (id, email, offer_acceptance_date, password_hash, role) VALUES
+    (1, 'admin@example.com', now(), '$2b$12$ixPu6iqbYYRbJ8rl.r2x2OSbPkhDHtmn1bTJcItTaep8ELxmJ9wNy', 'admin'),
+    (2, 'user@example.com',  now(), '$2b$12$nPikOTemCXxoxukpBYJJeOfKZaeYiRrsB.Et9wsBR0pAAqovGeVTS', 'user');
+
+INSERT INTO users (id, email, offer_acceptance_date, password_hash, role)
+SELECT
+    gs,
+    'user' || gs || '@example.com',
+    now() - (gs || ' days')::interval,
+    '$2b$12$' || repeat('x', 53),
+    'user'::user_role
+FROM generate_series(3, 150) AS gs;
+
+-- ---------------------------------------------------------------------------
+-- Паспорта (150): примерно поровну approved / pending / rejected
+-- ---------------------------------------------------------------------------
+INSERT INTO passports (user_id, series, number, status, confirmed_at)
+SELECT
+    gs,
+    CASE WHEN gs % 3 = 0 THEN lpad(gs::text, 4, '0') ELSE NULL END,
+    CASE WHEN gs % 3 = 0 THEN lpad(gs::text, 6, '0') ELSE NULL END,
+    CASE
+        WHEN gs % 3 = 0 THEN 'approved'
+        WHEN gs % 3 = 1 THEN 'pending'
+        ELSE 'rejected'
+    END::document_status,
+    CASE WHEN gs % 3 IN (0, 2) THEN now() - (gs || ' days')::interval ELSE NULL END
+FROM generate_series(1, 150) AS gs;
+
+-- ---------------------------------------------------------------------------
+-- Водительские удостоверения (150): статусы смещены относительно паспортов,
+-- чтобы были пользователи со смешанными статусами документов.
+-- ---------------------------------------------------------------------------
+INSERT INTO driver_licenses (user_id, series, number, status, confirmed_at)
+SELECT
+    gs,
+    CASE WHEN (gs + 1) % 3 = 0 THEN lpad(gs::text, 4, '0') ELSE NULL END,
+    CASE WHEN (gs + 1) % 3 = 0 THEN lpad(gs::text, 6, '0') ELSE NULL END,
+    CASE
+        WHEN (gs + 1) % 3 = 0 THEN 'approved'
+        WHEN (gs + 1) % 3 = 1 THEN 'pending'
+        ELSE 'rejected'
+    END::document_status,
+    CASE WHEN (gs + 1) % 3 IN (0, 2) THEN now() - (gs || ' days')::interval ELSE NULL END
+FROM generate_series(1, 150) AS gs;
+
+-- ---------------------------------------------------------------------------
+-- Автомобили (100)
+-- ---------------------------------------------------------------------------
+INSERT INTO vehicles (id, registration_number, require_repair, model_id)
+SELECT
+    gs,
+    'A' || lpad(gs::text, 3, '0') || 'BC' || lpad((gs + 100)::text, 3, '0'),
+    (gs % 20 = 0),
+    (gs % 30) + 1
+FROM generate_series(1, 100) AS gs;
+
+-- ---------------------------------------------------------------------------
+-- Состояние автомобилей (100): согласовано с типом двигателя модели
+-- ---------------------------------------------------------------------------
+INSERT INTO vehicle_states (vehicle_id, latitude, longitude, mileage, fuel_level, battery_level)
+SELECT
+    v.id,
+    (55.5 + (v.id % 100) * 0.005)::double precision,
+    (37.4 + (v.id % 100) * 0.005)::double precision,
+    (v.id * 137) % 200000,
+    CASE WHEN m.energy_type = 'electric' THEN NULL ELSE (v.id * 7) % 101 END,
+    CASE WHEN m.energy_type = 'fuel' THEN NULL ELSE (v.id * 11) % 101 END
+FROM vehicles AS v
+JOIN models AS m ON m.id = v.model_id;
+
+-- ---------------------------------------------------------------------------
+-- ПТС автомобилей (100)
+-- ---------------------------------------------------------------------------
+INSERT INTO vehicle_passports (
+    vehicle_id, vin, series, number, issue_date, manufacture_year, color, technical_category
+)
+SELECT
+    v.id,
+    'VIN' || lpad(v.id::text, 14, '0'),
+    lpad(v.id::text, 4, '0'),
+    lpad(v.id::text, 6, '0'),
+    (DATE '2019-01-01' + (v.id * 7) * INTERVAL '1 day')::date,
+    (2015 + (v.id % 10))::smallint,
+    (ARRAY['белый', 'чёрный', 'серый', 'синий', 'красный'])[(v.id % 5) + 1],
+    (ARRAY['A', 'B', 'C', 'D', 'E'])[(v.id % 5) + 1]
+FROM vehicles AS v;
+
+-- ---------------------------------------------------------------------------
+-- История статусов автомобилей (300): по 3 периода на авто — реальные переходы
+-- available -> on_maintenance -> available / on_maintenance.
+-- ---------------------------------------------------------------------------
+INSERT INTO vehicle_status_history (vehicle_id, status, active_from, active_to)
+SELECT
+    v.id,
+    CASE
+        WHEN p = 1 THEN 'available'
+        WHEN p = 2 THEN CASE WHEN v.id % 5 = 0 THEN 'on_maintenance' ELSE 'available' END
+        ELSE CASE WHEN v.id % 10 = 0 AND v.id > 10 THEN 'on_maintenance' ELSE 'available' END
+    END::vehicle_status,
+    now() - (v.id * 90 + (4 - p) * 30 || ' days')::interval,
+    CASE WHEN p = 3 THEN NULL ELSE now() - (v.id * 90 + (3 - p) * 30 || ' days')::interval END
+FROM vehicles AS v
+CROSS JOIN generate_series(1, 3) AS p;
+
+-- ---------------------------------------------------------------------------
+-- Аренды (60): 10 активных (end_time IS NULL) + 50 завершённых
+-- ---------------------------------------------------------------------------
+INSERT INTO rent_sessions (id, start_time, end_time, default_price, user_id, rate_id, vehicle_id)
+SELECT
+    gs,
+    now() - (gs || ' hours')::interval,
+    NULL,
+    (gs * 250)::numeric(10, 2),
+    gs,
+    (gs % 10) + 1,
+    gs
+FROM generate_series(1, 10) AS gs;
+
+INSERT INTO rent_sessions (id, start_time, end_time, default_price, user_id, rate_id, vehicle_id)
+SELECT
+    10 + gs,
+    now() - (gs * 10 || ' days')::interval,
+    now() - (gs * 10 || ' days')::interval + (1 + gs % 5 || ' hours')::interval,
+    ((gs % 10 + 1) * 300)::numeric(10, 2),
+    10 + gs,
+    (gs % 10) + 1,
+    10 + gs
+FROM generate_series(1, 50) AS gs;
+
+-- ---------------------------------------------------------------------------
+-- Парковки (15)
+-- ---------------------------------------------------------------------------
+INSERT INTO parking_lots (id, name, address, latitude, longitude)
+SELECT
+    gs,
+    'Парковка №' || gs,
+    CASE WHEN gs = 15 THEN NULL ELSE 'г. Москва, ул. Примерная, д. ' || gs END,
+    (55.6 + (gs % 15) * 0.01)::double precision,
+    (37.5 + (gs % 15) * 0.01)::double precision
+FROM generate_series(1, 15) AS gs;
+
+-- ---------------------------------------------------------------------------
+-- API-ключи (5): для датчиков и службы ТО
+-- ---------------------------------------------------------------------------
+INSERT INTO api_keys (id, key_hash, name, role, created_at, expires_at, revoked_at) VALUES
+    (1, 'seed_key_hash_sensor_1',       'Датчик №1',         'sensor',      now() - interval '30 days', NULL,                        NULL),
+    (2, 'seed_key_hash_sensor_2',       'Датчик №2',         'sensor',      now() - interval '20 days', NULL,                        now() - interval '5 days'),
+    (3, 'seed_key_hash_maintenance_1',  'Служба ТО',         'maintenance', now() - interval '60 days', NULL,                        NULL),
+    (4, 'seed_key_hash_maintenance_2',  'Служба ТО (срочный)', 'maintenance', now() - interval '10 days', now() + interval '90 days', NULL),
+    (5, 'seed_key_hash_sensor_3',       'Датчик №3',         'sensor',      now() - interval '40 days', now() + interval '30 days', NULL);
+
+-- ---------------------------------------------------------------------------
+-- Команды автомобилям (20)
+-- ---------------------------------------------------------------------------
+INSERT INTO vehicle_commands (id, vehicle_id, type, status, created_at, expires_at, acknowledged_at)
+SELECT
+    gs,
+    gs,
+    CASE WHEN gs % 2 = 0 THEN 'unlock' ELSE 'lock' END::command_type,
+    CASE
+        WHEN gs % 3 = 0 THEN 'pending'
+        WHEN gs % 3 = 1 THEN 'executed'
+        ELSE 'failed'
+    END::command_status,
+    now() - (gs || ' minutes')::interval,
+    CASE WHEN gs % 3 = 0 THEN now() + interval '10 minutes' ELSE NULL END,
+    CASE
+        WHEN gs % 3 IN (1, 2) THEN now() - (gs || ' minutes')::interval + interval '1 minute'
+        ELSE NULL
+    END
+FROM generate_series(1, 20) AS gs;
+
+-- ---------------------------------------------------------------------------
+-- Поднимаем identity-последовательности до max(id), чтобы приложение не
+-- конфликтовало с явно заданными идентификаторами.
+-- ---------------------------------------------------------------------------
+SELECT setval(pg_get_serial_sequence('technical_classes', 'id'), (SELECT max(id) FROM technical_classes));
+SELECT setval(pg_get_serial_sequence('models', 'id'),           (SELECT max(id) FROM models));
+SELECT setval(pg_get_serial_sequence('rates', 'id'),            (SELECT max(id) FROM rates));
+SELECT setval(pg_get_serial_sequence('users', 'id'),            (SELECT max(id) FROM users));
+SELECT setval(pg_get_serial_sequence('vehicles', 'id'),         (SELECT max(id) FROM vehicles));
+SELECT setval(pg_get_serial_sequence('rent_sessions', 'id'),    (SELECT max(id) FROM rent_sessions));
+SELECT setval(pg_get_serial_sequence('parking_lots', 'id'),     (SELECT max(id) FROM parking_lots));
+SELECT setval(pg_get_serial_sequence('api_keys', 'id'),         (SELECT max(id) FROM api_keys));
+SELECT setval(pg_get_serial_sequence('vehicle_commands', 'id'), (SELECT max(id) FROM vehicle_commands));
+
+COMMIT;
+
+-- ---------------------------------------------------------------------------
+-- Проверка: суммарно должно быть 1200 записей.
+-- ---------------------------------------------------------------------------
+SELECT
+    (SELECT count(*) FROM technical_classes) +
+    (SELECT count(*) FROM models) +
+    (SELECT count(*) FROM rates) +
+    (SELECT count(*) FROM users) +
+    (SELECT count(*) FROM passports) +
+    (SELECT count(*) FROM driver_licenses) +
+    (SELECT count(*) FROM vehicles) +
+    (SELECT count(*) FROM vehicle_states) +
+    (SELECT count(*) FROM vehicle_passports) +
+    (SELECT count(*) FROM vehicle_status_history) +
+    (SELECT count(*) FROM rent_sessions) +
+    (SELECT count(*) FROM parking_lots) +
+    (SELECT count(*) FROM api_keys) +
+    (SELECT count(*) FROM vehicle_commands) AS total_records;

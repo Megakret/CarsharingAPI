@@ -138,8 +138,8 @@ class Car(BaseModel):
     brand: str = Field(..., description='Название марки автомобиля')
     model_name: str = Field(..., description='Название модели автомобиля')
     id: int = Field(..., gt=0, description='Идентификатор автомобиля')
-    needs_maintenance: bool = Field(
-        ..., description='Автомобилю требуется техническое обслуживание'
+    require_repair: bool = Field(
+        ..., description='Ручной признак необходимости экстренного ремонта'
     )
 
 
@@ -213,6 +213,12 @@ class State(Enum):
 
 class MaintenanceUpdateRequest(BaseModel):
     state: State = Field(..., description='Новое состояние автомобиля')
+
+
+class RepairRequirementUpdateRequest(BaseModel):
+    require_repair: bool = Field(
+        ..., description='Требуется экстренный ремонт'
+    )
 
 
 class Reason(Enum):

@@ -260,10 +260,8 @@ paths:
     get:
       summary: 'Автомобиль по идентификатору'
       description: >-
-        Возвращает марку, модель, стартовую стоимость в рублях и признак необходимости ТО.
-        Признак ТО автоматически пересчитывается при обращении к данным автомобиля:
-        через 365 дней после завершения последнего обслуживания. Если завершенного ТО
-        еще не было, срок отсчитывается от первой записи истории статусов.
+        Возвращает марку, модель, стартовую стоимость в рублях и ручной признак
+        экстренного ремонта require_repair. Чтение данных автомобиля не изменяет флаг.
       parameters:
         - name: car_id
           in: path
@@ -666,12 +664,12 @@ paths:
       security:
         - apiKeyAuth: []
       description: >-
-        Вызывается службой технического обслуживания. Возвращает автомобили с признаком
-        needs_maintenance, запасом топлива не более 10 литров или зарядом не более 10%.
-        Признак ТО автоматически выставляется через 365 дней после завершенного ТО;
-        если ТО еще не было — от первой записи истории статусов. Пересчет выполняется
-        при запросах данных автомобилей. При нескольких причинах приоритет у maintenance;
-        refuel также обозначает необходимость зарядки электромобиля.
+        Возвращает автомобили с ручным флагом require_repair, просроченным плановым ТО,
+        запасом топлива не более 10 литров или зарядом не более 10%.
+        Плановое ТО определяется только по vehicle_status_history: прошло не менее
+        365 дней после завершенного on_maintenance; если завершенного ТО не было —
+        от первой записи истории. Результат вычисления не сохраняется во флаге.
+        При нескольких причинах приоритет у maintenance; refuel также обозначает зарядку.
       parameters:
         - name: limit
           in: query
@@ -727,9 +725,9 @@ paths:
         - apiKeyAuth: []
       description: >-
         Вызывается службой технического обслуживания. Сохраняет историю смены статусов.
-        Переход в on_maintenance отмечает необходимость ТО; переход из on_maintenance
-        в available завершает ТО и сбрасывает признак. Повтор того же статуса не создает
-        новую запись. Арендованный автомобиль нельзя перевести на обслуживание (409).
+        Переход из on_maintenance в available фиксирует завершение обслуживания.
+        require_repair не изменяется. Повтор того же статуса не создает новую запись.
+        Арендованный автомобиль нельзя перевести на обслуживание (409).
       parameters:
         - name: car_id
           in: path
@@ -784,6 +782,61 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MaintenanceUpdateRequest'
+  /cars/{car_id}/repair:
+    put:
+      summary: 'Установить или снять требование экстренного ремонта'
+      description: >-
+        Изменяет только ручной флаг require_repair. Не меняет статус автомобиля
+        и историю обслуживания. Разрешено отметить неисправность арендованной машины.
+      security:
+        - apiKeyAuth: []
+      operationId: set_car_repair_requirement
+      parameters:
+        - name: car_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepairRequirementUpdateRequest'
+      responses:
+        '204':
+          description: Требование ремонта обновлено
+        '401':
+          description: Служба технического обслуживания не авторизована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Изменять флаг может только служба технического обслуживания
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /rates:
     get:
       summary: 'Тарифы по которым можно арендовать автомобиль'
@@ -1569,7 +1622,7 @@ components:
         - brand
         - model_name
         - id
-        - needs_maintenance
+        - require_repair
       properties:
         start_cost:
           type: number
@@ -1586,9 +1639,9 @@ components:
           type: integer
           minimum: 1
           description: Идентификатор автомобиля
-        needs_maintenance:
+        require_repair:
           type: boolean
-          description: Автомобилю требуется техническое обслуживание
+          description: Ручной признак необходимости экстренного ремонта
     RentStartRequest:
       type: object
       required:
@@ -1722,6 +1775,14 @@ components:
           type: string
           enum: [on_maintenance, available]
           description: Новое состояние автомобиля
+    RepairRequirementUpdateRequest:
+      type: object
+      required:
+        - require_repair
+      properties:
+        require_repair:
+          type: boolean
+          description: Требуется экстренный ремонт
     CarsMaintenanceResponse:
       type: object
       required:

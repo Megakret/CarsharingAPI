@@ -25,7 +25,7 @@ class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
             brand="Kia",
             model_name="Rio",
             start_cost=100.25,
-            needs_maintenance=False,
+            require_repair=False,
         )
         self.box = BoundingBox(
             min_latitude=54, max_latitude=56, min_longitude=36, max_longitude=38
@@ -44,14 +44,14 @@ class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
         self.tx.begin.assert_not_called()
         self.tx.commit.assert_not_called()
 
-    async def test_get_car_refreshes_maintenance_and_returns_car(self) -> None:
+    async def test_get_car_returns_car_without_maintenance_writes(self) -> None:
         self.repository.get_by_id.return_value = self.car
 
         result = await self.service.get_car(self.tx, 7)
 
         self.assertEqual(result, self.car)
         self.assertEqual(result.start_cost, 100.25)
-        self.maintenance.refresh_due.assert_awaited_once_with(self.tx, 7)
+        self.assertEqual(self.maintenance.mock_calls, [])
         self.repository.get_by_id.assert_awaited_once_with(self.tx, 7)
 
     async def test_get_missing_car_raises_not_found(self) -> None:
@@ -72,7 +72,7 @@ class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
         self.repository.get_nearby.assert_awaited_once_with(
             self.tx, self.box, model_name="Rio", limit=5, offset=10
         )
-        self.maintenance.refresh_due.assert_awaited_once_with(self.tx)
+        self.assertEqual(self.maintenance.mock_calls, [])
 
     async def test_nearby_returns_empty_list_when_no_cars_match(self) -> None:
         self.repository.get_nearby.return_value = []
@@ -96,7 +96,7 @@ class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
                     )
 
         self.repository.get_nearby.assert_not_awaited()
-        self.maintenance.refresh_due.assert_not_awaited()
+        self.assertEqual(self.maintenance.mock_calls, [])
 
     async def test_nearby_accepts_equal_bounds(self) -> None:
         self.repository.get_nearby.return_value = []
@@ -111,13 +111,12 @@ class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.cars, [])
         self.repository.get_nearby.assert_awaited_once()
 
-    async def test_update_state_saves_readings_and_refreshes_maintenance(self) -> None:
+    async def test_update_state_saves_readings_without_repair_writes(self) -> None:
         await self.service.update_state(self.tx, 7, self.state)
 
         self.repository.get_for_update.assert_awaited_once_with(self.tx, 7)
         self.repository.save_state.assert_awaited_once_with(self.tx, 7, self.state)
-        self.maintenance.refresh_due.assert_awaited_once_with(self.tx, 7)
-        self.maintenance.initialize_status.assert_not_awaited()
+        self.assertEqual(self.maintenance.mock_calls, [])
 
     async def test_update_state_allows_unchanged_mileage(self) -> None:
         state = self.state.model_copy(update={"mileage": 100})
@@ -134,7 +133,7 @@ class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.repository.save_state.assert_not_awaited()
         self.maintenance.initialize_status.assert_not_awaited()
-        self.maintenance.refresh_due.assert_not_awaited()
+        self.assertEqual(self.maintenance.mock_calls, [])
 
     async def test_update_rejects_decreased_mileage(self) -> None:
         state = self.state.model_copy(update={"mileage": 99})
@@ -143,7 +142,7 @@ class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
             await self.service.update_state(self.tx, 7, state)
 
         self.repository.save_state.assert_not_awaited()
-        self.maintenance.refresh_due.assert_not_awaited()
+        self.assertEqual(self.maintenance.mock_calls, [])
 
     async def test_electric_car_rejects_fuel_reading(self) -> None:
         self.repository.get_for_update.return_value = VehicleSnapshot(
@@ -215,4 +214,4 @@ class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
             await self.service.update_state(self.tx, 7, self.state)
 
         self.maintenance.initialize_status.assert_not_awaited()
-        self.maintenance.refresh_due.assert_not_awaited()
+        self.assertEqual(self.maintenance.mock_calls, [])

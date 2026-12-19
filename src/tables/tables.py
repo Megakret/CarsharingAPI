@@ -230,7 +230,7 @@ vehicles = Table(
     metadata,
     Column("id", Integer, primary_key=True),
     Column("registration_number", String(9), nullable=False, unique=True),
-    Column("needs_maintenance", Boolean, nullable=False, server_default=false()),
+    Column("require_repair", Boolean, nullable=False, server_default=false()),
     Column(
         "model_id",
         Integer,

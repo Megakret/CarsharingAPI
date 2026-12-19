@@ -22,7 +22,6 @@ class CarsService:
         self._maintenance = maintenance
 
     async def get_car(self, tx: AsyncConnection, car_id: int) -> Car:
-        await self._maintenance.refresh_due(tx, car_id)
         car = await self._repository.get_by_id(tx, car_id)
         if car is None:
             raise CarNotFoundError("Автомобиль не найден")
@@ -44,7 +43,6 @@ class CarsService:
             raise InvalidCarDataError(
                 "Минимальные координаты не должны превышать максимальные"
             )
-        await self._maintenance.refresh_due(tx)
         cars = await self._repository.get_nearby(
             tx, bounding_box, model_name=model_name, limit=limit, offset=offset
         )
@@ -65,4 +63,3 @@ class CarsService:
         await self._repository.save_state(tx, car_id, state)
         if vehicle.status is None:
             await self._maintenance.initialize_status(tx, car_id)
-        await self._maintenance.refresh_due(tx, car_id)

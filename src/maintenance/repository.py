@@ -1,20 +1,13 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from src.generated.schemas import Reason, State
+from src.generated.schemas import Car1, Reason, State
 
 
 class MaintenanceConflictError(Exception):
     pass
-
-
-@dataclass(frozen=True)
-class MaintenanceCandidate:
-    car_id: int
-    reason: Reason
 
 
 class MaintenanceRepository(ABC):
@@ -42,7 +35,10 @@ class MaintenanceRepository(ABC):
         due_before: datetime,
         fuel_threshold: int,
         battery_threshold: int,
+        is_rented: bool | None,
+        model_name: str | None,
+        reason: Reason | None,
         limit: int,
         offset: int,
-    ) -> list[MaintenanceCandidate]:
+    ) -> list[Car1]:
         ...

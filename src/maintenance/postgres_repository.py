@@ -4,13 +4,13 @@ from sqlalchemy import case, func, insert, or_, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from src.generated.schemas import Reason, State
+from src.cars.postgres_repository import car_from_row, has_active_rent, select_cars
+from src.generated.schemas import Car1, Reason, State
 from src.maintenance.repository import (
-    MaintenanceCandidate,
     MaintenanceConflictError,
     MaintenanceRepository,
 )
-from src.tables.tables import vehicles, vehicle_states, vehicle_status_history
+from src.tables.tables import models, vehicles, vehicle_states, vehicle_status_history
 
 
 class PostgresMaintenanceRepository(MaintenanceRepository):
@@ -56,9 +56,12 @@ class PostgresMaintenanceRepository(MaintenanceRepository):
         due_before: datetime,
         fuel_threshold: int,
         battery_threshold: int,
+        is_rented: bool | None,
+        model_name: str | None,
+        reason: Reason | None,
         limit: int,
         offset: int,
-    ) -> list[MaintenanceCandidate]:
+    ) -> list[Car1]:
         last_completed = (
             select(func.max(vehicle_status_history.c.active_to))
             .where(
@@ -80,28 +83,38 @@ class PostgresMaintenanceRepository(MaintenanceRepository):
             vehicles.c.require_repair.is_(True),
             func.coalesce(last_completed, first_seen) <= due_before,
         )
-        result = await tx.execute(
-            select(
-                vehicles.c.id,
-                case(
-                    (maintenance_needed, Reason.maintenance.value),
-                    else_=Reason.refuel.value,
-                ).label("reason"),
+        maintenance_reason = case(
+            (maintenance_needed, Reason.maintenance.value),
+            else_=Reason.refuel.value,
+        )
+        active_rent = has_active_rent()
+        statement = (
+            select_cars()
+            .add_columns(
+                maintenance_reason.label("reason"), active_rent.label("is_rented")
             )
             .outerjoin(vehicle_states, vehicle_states.c.vehicle_id == vehicles.c.id)
             .where(
-                vehicles.c.deleted_at.is_(None),
                 or_(
                     maintenance_needed,
                     vehicle_states.c.fuel_level <= fuel_threshold,
                     vehicle_states.c.battery_level <= battery_threshold,
                 )
             )
-            .order_by(vehicles.c.id)
-            .limit(limit)
-            .offset(offset)
         )
+        if is_rented is not None:
+            statement = statement.where(active_rent.is_(is_rented))
+        if model_name is not None:
+            statement = statement.where(models.c.name.icontains(model_name, autoescape=True))
+        if reason is not None:
+            statement = statement.where(maintenance_reason == reason.value)
+
+        result = await tx.execute(statement.order_by(vehicles.c.id).limit(limit).offset(offset))
         return [
-            MaintenanceCandidate(car_id=row["id"], reason=Reason(row["reason"]))
+            Car1(
+                car=car_from_row(row),
+                reason=Reason(row["reason"]),
+                is_rented=row["is_rented"],
+            )
             for row in result.mappings()
         ]

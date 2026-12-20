@@ -992,7 +992,28 @@ paths:
         365 дней после завершенного on_maintenance; если завершенного ТО не было —
         от первой записи истории. Результат вычисления не сохраняется во флаге.
         При нескольких причинах приоритет у maintenance; refuel также обозначает зарядку.
+        Фильтр по причине использует причину, которая возвращается в ответе.
       parameters:
+        - name: is_rented
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Фильтр по наличию незавершённой аренды
+        - name: model_name
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          description: Поиск по части названия модели без учёта регистра
+        - name: reason
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Reason'
+          description: Причина обслуживания
         - name: limit
           in: query
           required: false
@@ -2350,6 +2371,10 @@ components:
         require_repair:
           type: boolean
           description: Требуется экстренный ремонт
+    Reason:
+      type: string
+      enum: [maintenance, refuel]
+      description: Причина, по которой автомобиль требует обслуживания
     CarsMaintenanceResponse:
       type: object
       required:
@@ -2363,13 +2388,15 @@ components:
             required:
               - car
               - reason
+              - is_rented
             properties:
               car:
                 $ref: '#/components/schemas/Car'
               reason:
-                type: string
-                enum: [maintenance, refuel]
-                description: Причина, по которой автомобиль требует обслуживания
+                $ref: '#/components/schemas/Reason'
+              is_rented:
+                type: boolean
+                description: У автомобиля есть незавершённая аренда
     ApiKey:
       type: object
       required:

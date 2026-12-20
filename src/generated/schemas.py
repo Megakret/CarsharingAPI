@@ -319,6 +319,7 @@ class Car1(BaseModel):
     reason: Reason = Field(
         ..., description='Причина, по которой автомобиль требует обслуживания'
     )
+    is_rented: bool = Field(..., description='У автомобиля есть незавершённая аренда')
 
 
 class CarsMaintenanceResponse(BaseModel):

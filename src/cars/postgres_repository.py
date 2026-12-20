@@ -48,14 +48,14 @@ def _current_status() -> ScalarSelect[Any]:
     )
 
 
-def _active_rent() -> Exists:
+def has_active_rent() -> Exists:
     return exists().where(
         rent_sessions.c.vehicle_id == vehicles.c.id,
         rent_sessions.c.end_time.is_(None),
     )
 
 
-def _car_query() -> Select[int, Decimal, str, str, bool]:
+def select_cars() -> Select[int, Decimal, str, str, bool]:
     return (
         select(
             vehicles.c.id,
@@ -69,7 +69,7 @@ def _car_query() -> Select[int, Decimal, str, str, bool]:
     )
 
 
-def _car(row: RowMapping) -> Car:
+def car_from_row(row: RowMapping) -> Car:
     return Car(
         id=row["id"],
         start_cost=row["start_cost"],
@@ -131,13 +131,13 @@ class PostgresCarsRepository(CarsRepository):
         )
 
     async def get_by_id(self, tx: AsyncConnection, car_id: int) -> Car | None:
-        result = await tx.execute(_car_query().where(vehicles.c.id == car_id))
+        result = await tx.execute(select_cars().where(vehicles.c.id == car_id))
         row = result.mappings().one_or_none()
-        return _car(row) if row is not None else None
+        return car_from_row(row) if row is not None else None
 
     async def get_details(self, tx: AsyncConnection, car_id: int) -> CarDetailsRecord | None:
         statement = (
-            _car_query()
+            select_cars()
             .add_columns(
                 models.c.energy_type,
                 vehicle_states.c.mileage,
@@ -151,7 +151,7 @@ class PostgresCarsRepository(CarsRepository):
         if row is None:
             return None
         return CarDetailsRecord(
-            car=_car(row),
+            car=car_from_row(row),
             energy_type=EnergyType(row["energy_type"]),
             mileage=row["mileage"],
             fuel_reserve=row["fuel_level"],
@@ -163,8 +163,8 @@ class PostgresCarsRepository(CarsRepository):
     ) -> list[Car]:
         if not car_ids:
             return []
-        result = await tx.execute(_car_query().where(vehicles.c.id.in_(car_ids)))
-        return [_car(row) for row in result.mappings()]
+        result = await tx.execute(select_cars().where(vehicles.c.id.in_(car_ids)))
+        return [car_from_row(row) for row in result.mappings()]
 
     async def get_nearby(
         self,
@@ -187,7 +187,7 @@ class PostgresCarsRepository(CarsRepository):
         )
         distance = func.acos(func.least(1.0, func.greatest(-1.0, cosine)))
         query = (
-            _car_query()
+            select_cars()
             .add_columns(vehicle_states.c.latitude, vehicle_states.c.longitude)
             .join(vehicle_states, vehicle_states.c.vehicle_id == vehicles.c.id)
             .where(
@@ -196,7 +196,7 @@ class PostgresCarsRepository(CarsRepository):
                 vehicle_states.c.longitude >= bounding_box.min_longitude,
                 vehicle_states.c.longitude <= bounding_box.max_longitude,
                 _current_status() == State.available.value,
-                ~_active_rent(),
+                ~has_active_rent(),
             )
             .order_by(distance, vehicles.c.id)
             .limit(limit)
@@ -207,7 +207,7 @@ class PostgresCarsRepository(CarsRepository):
         result = await tx.execute(query)
         return [
             CarModel(
-                car=_car(row),
+                car=car_from_row(row),
                 coordinates=Coordinates(
                     latitude=row["latitude"], longitude=row["longitude"]
                 ),
@@ -231,7 +231,7 @@ class PostgresCarsRepository(CarsRepository):
                 models.c.energy_type,
                 vehicle_states.c.mileage,
                 _current_status().label("current_status"),
-                _active_rent().label("is_rented"),
+                has_active_rent().label("is_rented"),
             )
             .select_from(vehicles)
             .join(models, models.c.id == vehicles.c.model_id)

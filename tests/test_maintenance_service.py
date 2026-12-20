@@ -5,9 +5,8 @@ from unittest.mock import create_autospec, patch
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.cars.repository import CarNotFoundError, CarsRepository, VehicleSnapshot
-from src.generated.schemas import Car, Reason, State
+from src.generated.schemas import Car, Car1, Reason, State
 from src.maintenance.repository import (
-    MaintenanceCandidate,
     MaintenanceConflictError,
     MaintenanceRepository,
 )
@@ -49,6 +48,9 @@ class MaintenanceServiceTests(unittest.IsolatedAsyncioTestCase):
             due_before=self.now - timedelta(days=365),
             fuel_threshold=10,
             battery_threshold=10,
+            is_rented=None,
+            model_name=None,
+            reason=None,
             limit=100,
             offset=0,
         )
@@ -70,13 +72,12 @@ class MaintenanceServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         self.repository.set_repair_requirement.assert_not_awaited()
 
-    async def test_list_uses_thresholds_and_shared_cars_repository(self) -> None:
+    async def test_list_preserves_rental_flag_and_reason(self) -> None:
         second_car = self.car.model_copy(update={"id": 8})
         self.repository.get_maintenance.return_value = [
-            MaintenanceCandidate(car_id=8, reason=Reason.refuel),
-            MaintenanceCandidate(car_id=7, reason=Reason.maintenance),
+            Car1(car=second_car, reason=Reason.refuel, is_rented=True),
+            Car1(car=self.car, reason=Reason.maintenance, is_rented=False),
         ]
-        self.cars_repository.get_by_ids.return_value = [self.car, second_car]
 
         result = await self.service.get_maintenance(self.tx, limit=5, offset=10)
 
@@ -84,36 +85,37 @@ class MaintenanceServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [item.reason for item in result.cars], [Reason.refuel, Reason.maintenance]
         )
+        self.assertEqual([item.is_rented for item in result.cars], [True, False])
+
+    async def test_list_passes_filters_and_pagination(self) -> None:
+        self.repository.get_maintenance.return_value = []
+        await self.service.get_maintenance(
+            self.tx,
+            limit=5,
+            offset=10,
+            is_rented=False,
+            model_name="rio",
+            reason=Reason.maintenance,
+        )
+
         self.repository.get_maintenance.assert_awaited_once_with(
             self.tx,
             due_before=self.now - timedelta(days=365),
             fuel_threshold=10,
             battery_threshold=10,
+            is_rented=False,
+            model_name="rio",
+            reason=Reason.maintenance,
             limit=5,
             offset=10,
         )
-        self.repository.set_repair_requirement.assert_not_awaited()
-        self.cars_repository.get_by_ids.assert_awaited_once_with(self.tx, [8, 7])
-        self.cars_repository.get_by_id.assert_not_awaited()
 
-    async def test_empty_list_does_not_query_cars(self) -> None:
+    async def test_empty_list(self) -> None:
         self.repository.get_maintenance.return_value = []
 
         result = await self.service.get_maintenance(self.tx, limit=100, offset=0)
 
         self.assertEqual(result.cars, [])
-        self.cars_repository.get_by_ids.assert_not_awaited()
-
-    async def test_car_deleted_between_queries_is_skipped(self) -> None:
-        self.repository.get_maintenance.return_value = [
-            MaintenanceCandidate(car_id=7, reason=Reason.maintenance),
-            MaintenanceCandidate(car_id=8, reason=Reason.refuel),
-        ]
-        self.cars_repository.get_by_ids.return_value = [self.car]
-
-        result = await self.service.get_maintenance(self.tx, limit=100, offset=0)
-
-        self.assertEqual([item.car.id for item in result.cars], [7])
 
     async def test_missing_car_raises_not_found(self) -> None:
         self.cars_repository.get_for_update.return_value = None

@@ -183,7 +183,7 @@ class CarDemoApp(tk.Tk):
 
         try:
             # Первичная проверка: валидность ключа и существование автомобиля.
-            self.api.get_commands(car_id)
+            self._poll_commands()
         except ApiError as exc:
             self.api = None
             self._set_connection("Не подключено")
@@ -196,6 +196,7 @@ class CarDemoApp(tk.Tk):
         self.disconnect_button.config(state="normal")
         self._set_connection("Подключено")
         self.canvas.focus_set()
+        self._start_loops()
         self._redraw()
 
     def _disconnect(self) -> None:
@@ -333,6 +334,38 @@ class CarDemoApp(tk.Tk):
         self._closing = True
         self.connected = False
         self.destroy()
+
+    # -------------------------------------------------------- циклы опроса --
+    def _start_loops(self) -> None:
+        self.after(COMMAND_INTERVAL_MS, self._tick_commands)
+
+    def _tick_commands(self) -> None:
+        if not self.connected or self._closing:
+            return
+        try:
+            self._poll_commands()
+        except ApiError as exc:
+            self._set_error(str(exc))
+        self.after(COMMAND_INTERVAL_MS, self._tick_commands)
+
+    def _poll_commands(self) -> None:
+        if self.api is None:
+            return
+        commands = self.api.get_commands(self.car_id)
+        for command in commands:
+            if command.status != "pending":
+                continue
+            if command.type == "unlock":
+                self.unlocked = True
+            elif command.type == "lock":
+                self.unlocked = False
+            else:
+                continue
+            try:
+                self.api.ack_command(self.car_id, command.id, "executed")
+            except ApiError as exc:
+                self._set_error(f"Не удалось подтвердить команду: {exc}")
+        self._redraw()
 
 
 def main() -> None:

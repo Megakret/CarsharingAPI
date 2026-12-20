@@ -814,7 +814,8 @@ paths:
       security:
         - apiKeyAuth: []
       description: >-
-        Вызывается датчиками автомобиля. Сохраняет первые показания или обновляет
+        Доступно датчику только для привязанного к его ключу автомобиля.
+        Сохраняет первые показания или обновляет
         существующие. Пробег не может уменьшаться. Для электромобиля нельзя указать
         топливо, для автомобиля с ДВС — заряд батареи. Отсутствующие необязательные
         поля сохраняют прежние показания, явный null очищает значение. Если истории
@@ -838,7 +839,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Только датчик может изменить состояние машины
+          description: Требуется ключ датчика, привязанный к указанному автомобилю
           content:
             application/json:
               schema:
@@ -870,7 +871,7 @@ paths:
   /cars/{car_id}/commands:
     get:
       summary: 'Получить команды для автомобиля'
-      description: 'Датчик автомобиля запрашивает команды на выполнение'
+      description: Датчик получает команды только для привязанного к его ключу автомобиля.
       security:
         - apiKeyAuth: []
       parameters:
@@ -896,7 +897,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Только датчик может получить команды автомобиля
+          description: Требуется ключ датчика, привязанный к указанному автомобилю
           content:
             application/json:
               schema:
@@ -922,7 +923,7 @@ paths:
   /cars/{car_id}/commands/{command_id}/ack:
     post:
       summary: 'Подтвердить выполнение команды'
-      description: 'Датчик автомобиля сообщает результат выполнения команды'
+      description: Датчик подтверждает выполнение команд только для привязанного к его ключу автомобиля.
       security:
         - apiKeyAuth: []
       parameters:
@@ -951,7 +952,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Только датчик может подтвердить выполнение команды
+          description: Требуется ключ датчика, привязанный к указанному автомобилю
           content:
             application/json:
               schema:
@@ -1713,7 +1714,10 @@ paths:
       summary: 'Выдать API ключ'
       security:
         - bearerAuth: []
-      description: 'Ключ возвращается только один раз при создании'
+      description: >-
+        Ключ возвращается только при создании. Для роли sensor требуется car_id
+        существующего автомобиля. Для одного автомобиля можно выдать несколько
+        ключей датчика. Ключ службы ТО выдаётся без привязки к автомобилю.
       operationId: create_api_key
       responses:
         '201':
@@ -1724,6 +1728,12 @@ paths:
                 $ref: '#/components/schemas/ApiKeyCreateResponse'
         '403':
           description: У пользователя нет прав управлять API ключами
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль не найден
           content:
             application/json:
               schema:
@@ -2417,6 +2427,10 @@ components:
           type: string
           enum: [maintenance, sensor]
           description: Роль, для которой выдан ключ
+        car_id:
+          type: integer
+          nullable: true
+          description: Автомобиль, к которому привязан ключ датчика
         is_active:
           type: boolean
           description: Активен ли ключ
@@ -2437,6 +2451,20 @@ components:
       required:
         - name
         - role
+      oneOf:
+        - required: [car_id]
+          properties:
+            role:
+              enum: [sensor]
+            car_id:
+              type: integer
+        - properties:
+            role:
+              enum: [maintenance]
+            car_id:
+              type: integer
+              nullable: true
+              enum: [null]
       properties:
         name:
           type: string
@@ -2446,6 +2474,13 @@ components:
           type: string
           enum: [maintenance, sensor]
           description: Роль, для которой выдается ключ
+        car_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          nullable: true
+          description: Идентификатор автомобиля для ключа sensor
         expires_at:
           type: string
           format: date-time
@@ -2470,6 +2505,10 @@ components:
         role:
           type: string
           enum: [maintenance, sensor]
+        car_id:
+          type: integer
+          nullable: true
+          description: Автомобиль, к которому привязан ключ датчика
         created_at:
           type: string
           format: date-time

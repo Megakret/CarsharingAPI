@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 
 class UserLoginRequest(BaseModel):
@@ -338,6 +338,7 @@ class ApiKey(BaseModel):
     id: float = Field(..., description='Идентификатор API ключа')
     name: str = Field(..., description='Название API ключа')
     role: Role = Field(..., description='Роль, для которой выдан ключ')
+    car_id: int | None = Field(None, description='Автомобиль, к которому привязан ключ датчика')
     is_active: bool = Field(..., description='Активен ли ключ')
     created_at: AwareDatetime = Field(..., description='Время создания ключа')
     expires_at: AwareDatetime | None = Field(
@@ -354,10 +355,21 @@ class ApiKeyCreateRequest(BaseModel):
         ..., min_length=1, description='Название API ключа'
     )
     role: Role = Field(..., description='Роль, для которой выдается ключ')
+    car_id: int | None = Field(
+        None, strict=True, ge=1, le=2147483647, description='Идентификатор автомобиля для ключа sensor'
+    )
     expires_at: AwareDatetime | None = Field(
         None,
         description='Время истечения срока действия ключа; необязательно, если ключ бессрочный',
     )
+
+    @model_validator(mode='after')
+    def check_car_id(self) -> ApiKeyCreateRequest:
+        if self.role is Role.sensor and self.car_id is None:
+            raise ValueError('Для ключа датчика требуется car_id')
+        if self.role is Role.maintenance and self.car_id is not None:
+            raise ValueError('Ключ службы ТО не привязывается к автомобилю')
+        return self
 
 
 class ApiKeyCreateResponse(BaseModel):
@@ -367,6 +379,7 @@ class ApiKeyCreateResponse(BaseModel):
     )
     name: str
     role: Role
+    car_id: int | None = Field(None, description='Автомобиль, к которому привязан ключ датчика')
     created_at: AwareDatetime
     expires_at: AwareDatetime | None = Field(
         None,

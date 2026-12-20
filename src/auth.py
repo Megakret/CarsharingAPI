@@ -22,6 +22,7 @@ from sqlalchemy import func, or_, select
 
 from src.config.config import SETTINGS
 from src.database import engine
+from src.http import CarId
 from src.tables.tables import ApiKeyRole, UserRole, api_keys
 
 _bearer_scheme = HTTPBearer(
@@ -136,6 +137,7 @@ class ApiKeyIdentity:
 
     id: int
     role: ApiKeyRole
+    car_id: int | None
 
 
 def require_api_key_role(
@@ -154,7 +156,7 @@ def require_api_key_role(
         key_hash = hash_api_key(api_key)
         async with engine.connect() as conn:
             result = await conn.execute(
-                select(api_keys.c.id, api_keys.c.role).where(
+                select(api_keys.c.id, api_keys.c.role, api_keys.c.vehicle_id).where(
                     api_keys.c.key_hash == key_hash,
                     api_keys.c.revoked_at.is_(None),
                     or_(
@@ -175,6 +177,15 @@ def require_api_key_role(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Нет доступа",
             )
-        return ApiKeyIdentity(id=row.id, role=role)
+        return ApiKeyIdentity(id=row.id, role=role, car_id=row.vehicle_id)
 
     return dependency
+
+
+async def require_sensor_key(
+    car_id: CarId,
+    identity: Annotated[ApiKeyIdentity, Depends(require_api_key_role(ApiKeyRole.sensor))],
+) -> ApiKeyIdentity:
+    if identity.car_id != car_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Нет доступа к автомобилю")
+    return identity

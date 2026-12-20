@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 
-from src.auth import ApiKeyIdentity, require_api_key_role
+from src.auth import ApiKeyIdentity, require_sensor_key
 from src.cars.postgres_repository import PostgresCarsRepository
 from src.cars.repository import CarNotFoundError, CarsRepository
 from src.commands.postgres_repository import PostgresCommandsRepository
@@ -10,7 +10,6 @@ from src.commands.repository import CommandNotFoundError, CommandsRepository
 from src.commands.service import CommandsService
 from src.generated.schemas import CarCommandAckRequest, CarCommandsResponse
 from src.http import AUTH_NOT_FOUND_RESPONSES, CarId, ErrorResponseRoute, Transaction
-from src.tables.tables import ApiKeyRole
 
 router = APIRouter(prefix="/cars", tags=["commands"], route_class=ErrorResponseRoute)
 
@@ -31,7 +30,7 @@ def get_service(
 
 
 Service = Annotated[CommandsService, Depends(get_service)]
-Sensor = Annotated[ApiKeyIdentity, Depends(require_api_key_role(ApiKeyRole.sensor))]
+Sensor = Annotated[ApiKeyIdentity, Depends(require_sensor_key)]
 CommandId = Annotated[int, Path(gt=0, description="Идентификатор команды")]
 
 

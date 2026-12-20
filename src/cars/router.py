@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from src.auth import ApiKeyIdentity, AuthUser, require_api_key_role, require_role
+from src.auth import ApiKeyIdentity, AuthUser, require_role, require_sensor_key
 from src.cars.postgres_repository import PostgresCarsRepository
 from src.cars.repository import (
     CarConflictError,
@@ -36,7 +36,7 @@ from src.http import (
 from src.maintenance.postgres_repository import PostgresMaintenanceRepository
 from src.maintenance.repository import MaintenanceRepository
 from src.maintenance.service import MaintenanceService
-from src.tables.tables import ApiKeyRole, UserRole
+from src.tables.tables import UserRole
 
 router = APIRouter(prefix="/cars", tags=["cars"], route_class=ErrorResponseRoute)
 
@@ -60,7 +60,7 @@ def get_service(
 
 Service = Annotated[CarsService, Depends(get_service)]
 Admin = Annotated[AuthUser, Depends(require_role(UserRole.admin))]
-Sensor = Annotated[ApiKeyIdentity, Depends(require_api_key_role(ApiKeyRole.sensor))]
+Sensor = Annotated[ApiKeyIdentity, Depends(require_sensor_key)]
 CONFLICT_RESPONSE = {status.HTTP_409_CONFLICT: {"model": ErrorResponse}}
 
 

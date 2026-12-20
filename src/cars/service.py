@@ -8,7 +8,7 @@ from src.cars.repository import (
 )
 from src.generated.schemas import (
     BoundingBox,
-    Car,
+    CarDetails,
     CarPostResponse,
     CarState,
     CarWriteRequest,
@@ -16,6 +16,7 @@ from src.generated.schemas import (
     State,
 )
 from src.maintenance.service import MaintenanceService
+from src.tables.tables import EnergyType
 
 
 class CarsService:
@@ -44,11 +45,16 @@ class CarsService:
             raise CarConflictError("Автомобиль на ТО нельзя удалить")
         await self._repository.archive(tx, car_id)
 
-    async def get_car(self, tx: AsyncConnection, car_id: int) -> Car:
-        car = await self._repository.get_by_id(tx, car_id)
-        if car is None:
+    async def get_car(self, tx: AsyncConnection, car_id: int) -> CarDetails:
+        record = await self._repository.get_details(tx, car_id)
+        if record is None:
             raise CarNotFoundError("Автомобиль не найден")
-        return car
+        details = CarDetails(**record.car.model_dump(), mileage=record.mileage)
+        if record.energy_type in (EnergyType.fuel, EnergyType.hybrid):
+            details.fuel_reserve = record.fuel_reserve
+        if record.energy_type in (EnergyType.electric, EnergyType.hybrid):
+            details.battery_level = record.battery_level
+        return details
 
     async def get_nearby(
         self,

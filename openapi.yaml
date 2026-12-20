@@ -520,8 +520,9 @@ paths:
     get:
       summary: 'Автомобиль по идентификатору'
       description: >-
-        Возвращает марку, модель, стартовую стоимость в рублях и ручной признак
-        экстренного ремонта require_repair. Чтение данных автомобиля не изменяет флаг.
+        Возвращает данные автомобиля и пробег. Для автомобиля с ДВС показывает
+        запас топлива, для электромобиля — заряд батареи, для гибрида — оба показателя.
+        Применимые показатели, по которым ещё нет данных, возвращаются со значением null.
       parameters:
         - name: car_id
           in: path
@@ -537,7 +538,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Car'
+                $ref: '#/components/schemas/CarDetails'
         '404':
           description: Автомобиль не найден
           content:
@@ -2087,6 +2088,29 @@ components:
         require_repair:
           type: boolean
           description: Ручной признак необходимости экстренного ремонта
+    CarDetails:
+      allOf:
+        - $ref: '#/components/schemas/Car'
+        - type: object
+          required: [mileage]
+          properties:
+            mileage:
+              type: integer
+              minimum: 0
+              nullable: true
+              description: Пробег автомобиля в километрах
+            fuel_reserve:
+              type: integer
+              minimum: 0
+              maximum: 100
+              nullable: true
+              description: Запас топлива в литрах для автомобиля с ДВС или гибрида
+            battery_level:
+              type: integer
+              minimum: 0
+              maximum: 100
+              nullable: true
+              description: Заряд батареи в процентах для электромобиля или гибрида
     CarWriteRequest:
       type: object
       additionalProperties: false

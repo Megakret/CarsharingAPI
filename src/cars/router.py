@@ -14,7 +14,7 @@ from src.cars.repository import (
 )
 from src.cars.service import CarsService
 from src.generated.schemas import (
-    Car,
+    CarDetails,
     CarPostResponse,
     CarState,
     CarWriteRequest,
@@ -121,9 +121,13 @@ async def get_nearby_cars(
 
 
 @router.get(
-    "/{car_id}", operation_id="get_car", response_model=Car, responses=NOT_FOUND_RESPONSES
+    "/{car_id}",
+    operation_id="get_car",
+    response_model=CarDetails,
+    response_model_exclude_unset=True,
+    responses=NOT_FOUND_RESPONSES,
 )
-async def get_car(car_id: CarId, tx: Transaction, service: Service) -> Car:
+async def get_car(car_id: CarId, tx: Transaction, service: Service) -> CarDetails:
     try:
         return await service.get_car(tx, car_id)
     except CarNotFoundError as exc:

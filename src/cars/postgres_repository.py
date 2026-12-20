@@ -10,6 +10,7 @@ from sqlalchemy.sql import Select
 from sqlalchemy.sql.selectable import Exists, ScalarSelect
 
 from src.cars.repository import (
+    CarDetailsRecord,
     CarsRepository,
     VehicleSnapshot,
 )
@@ -133,6 +134,29 @@ class PostgresCarsRepository(CarsRepository):
         result = await tx.execute(_car_query().where(vehicles.c.id == car_id))
         row = result.mappings().one_or_none()
         return _car(row) if row is not None else None
+
+    async def get_details(self, tx: AsyncConnection, car_id: int) -> CarDetailsRecord | None:
+        statement = (
+            _car_query()
+            .add_columns(
+                models.c.energy_type,
+                vehicle_states.c.mileage,
+                vehicle_states.c.fuel_level,
+                vehicle_states.c.battery_level,
+            )
+            .outerjoin(vehicle_states, vehicle_states.c.vehicle_id == vehicles.c.id)
+            .where(vehicles.c.id == car_id)
+        )
+        row = (await tx.execute(statement)).mappings().one_or_none()
+        if row is None:
+            return None
+        return CarDetailsRecord(
+            car=_car(row),
+            energy_type=EnergyType(row["energy_type"]),
+            mileage=row["mileage"],
+            fuel_reserve=row["fuel_level"],
+            battery_level=row["battery_level"],
+        )
 
     async def get_by_ids(
         self, tx: AsyncConnection, car_ids: list[int]

@@ -158,6 +158,18 @@ class Car(BaseModel):
     )
 
 
+class CarDetails(Car):
+    mileage: int | None = Field(
+        ..., ge=0, description='Пробег автомобиля в километрах'
+    )
+    fuel_reserve: int | None = Field(
+        None, ge=0, le=100, description='Запас топлива в литрах для автомобиля с ДВС или гибрида'
+    )
+    battery_level: int | None = Field(
+        None, ge=0, le=100, description='Заряд батареи в процентах для электромобиля или гибрида'
+    )
+
+
 class CarWriteRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
 

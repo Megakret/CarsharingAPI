@@ -23,12 +23,7 @@ from src.generated.schemas import (
     Coordinates,
     State,
 )
-from src.tables.geo import (
-    envelope,
-    geopoint,
-    latitude_of,
-    longitude_of,
-)
+from src.tables.geo import envelope, geopoint, latitude_of, longitude_of
 from src.tables.tables import (
     EnergyType,
     models,
@@ -61,7 +56,7 @@ def has_active_rent() -> Exists:
     )
 
 
-def select_cars() -> Select[int, Decimal, str, str, bool]:
+def select_cars() -> Select[tuple[int, Decimal, str, str, bool]]:
     return (
         select(
             vehicles.c.id,

@@ -5,17 +5,71 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.dml import Insert
 
+from src.generated.schemas import BillingUnit, RentHistoryCar
 from src.tables.tables import (
     DocumentStatus,
     UserRole,
     driver_licenses,
+    models,
     passports,
+    rates,
+    rent_sessions,
     users,
+    vehicles,
 )
-from src.users.repository import UserRecord, UsersRepository
+from src.users.repository import CompletedRentRecord, UserRecord, UsersRepository
 
 
 class PostgresUsersRepository(UsersRepository):
+    async def get_completed_rents(
+        self, tx: AsyncConnection, user_id: int, *, limit: int, offset: int
+    ) -> list[CompletedRentRecord]:
+        statement = (
+            select(
+                rent_sessions.c.id.label("rent_id"),
+                rent_sessions.c.start_time,
+                rent_sessions.c.end_time,
+                rent_sessions.c.default_price,
+                rent_sessions.c.rate_id,
+                rates.c.name.label("rate_name"),
+                rates.c.billing_unit,
+                rates.c.cost_per_unit,
+                rent_sessions.c.vehicle_id,
+                models.c.brand,
+                models.c.name.label("model_name"),
+            )
+            .select_from(rent_sessions)
+            .join(rates, rates.c.id == rent_sessions.c.rate_id)
+            .join(vehicles, vehicles.c.id == rent_sessions.c.vehicle_id)
+            .join(models, models.c.id == vehicles.c.model_id)
+            .where(
+                rent_sessions.c.user_id == user_id,
+                rent_sessions.c.end_time.is_not(None),
+            )
+            .order_by(rent_sessions.c.end_time.desc(), rent_sessions.c.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        rows = (await tx.execute(statement)).mappings()
+        return [
+            CompletedRentRecord(
+                rent_id=row["rent_id"],
+                start_time=row["start_time"],
+                end_time=row["end_time"],
+                default_price=row["default_price"],
+                rate_id=row["rate_id"],
+                rate_name=row["rate_name"],
+                billing_unit=BillingUnit(row["billing_unit"]),
+                cost_per_unit=row["cost_per_unit"],
+                car=RentHistoryCar(
+                    id=row["vehicle_id"],
+                    brand=row["brand"],
+                    model_name=row["model_name"],
+                ),
+            )
+            for row in rows
+        ]
+
     async def get_by_email(self, tx: AsyncConnection, email: str) -> UserRecord | None:
         result = await tx.execute(select(users).where(users.c.email == email))
         row = result.first()

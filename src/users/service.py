@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from sqlalchemy.exc import IntegrityError
@@ -6,9 +7,22 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.auth import create_token, hash_password, verify_password
 from src.config.config import SETTINGS
-from src.generated.schemas import DocumentsVerificationStatus, DocumentType, Status
+from src.generated.schemas import (
+    BillingUnit,
+    CompletedRent,
+    DocumentsVerificationStatus,
+    DocumentType,
+    RentHistoryRate,
+    RentHistoryResponse,
+    Status,
+)
 from src.tables.tables import DocumentStatus, UserRole
-from src.users.repository import UsersRepository
+from src.users.repository import CompletedRentRecord, UsersRepository
+
+_BILLING_DURATIONS = {
+    BillingUnit.minute: timedelta(minutes=1),
+    BillingUnit.hour: timedelta(hours=1),
+}
 
 
 class UserNotFoundError(Exception):
@@ -51,6 +65,32 @@ class ScanNotFoundError(Exception):
 class UsersService:
     def __init__(self, repository: UsersRepository) -> None:
         self._repository = repository
+
+    async def get_rent_history(
+        self, tx: AsyncConnection, user_id: int, *, limit: int, offset: int
+    ) -> RentHistoryResponse:
+        rows = await self._repository.get_completed_rents(
+            tx, user_id, limit=limit, offset=offset
+        )
+        return RentHistoryResponse(
+            rents=[
+                CompletedRent(
+                    rent_id=row.rent_id,
+                    start_time=row.start_time,
+                    end_time=row.end_time,
+                    default_price=float(row.default_price),
+                    rate=RentHistoryRate(
+                        id=row.rate_id,
+                        name=row.rate_name,
+                        billing_unit=row.billing_unit,
+                        cost_per_unit=float(row.cost_per_unit),
+                    ),
+                    car=row.car,
+                    total_price=float(_total_price(row)),
+                )
+                for row in rows
+            ]
+        )
 
     async def register(
         self,
@@ -178,6 +218,17 @@ class UsersService:
         if not path.is_file():
             raise ScanNotFoundError(document_type.value)
         return path
+
+
+def _total_price(rent: CompletedRentRecord) -> Decimal:
+    duration = rent.end_time.astimezone(timezone.utc) - rent.start_time.astimezone(
+        timezone.utc
+    )
+    microsecond = timedelta(microseconds=1)
+    elapsed = duration // microsecond
+    billing_unit = _BILLING_DURATIONS[rent.billing_unit] // microsecond
+    total_kopecks = rent.default_price * 100 + rent.cost_per_unit * elapsed / billing_unit
+    return total_kopecks.quantize(Decimal("1"), rounding=ROUND_HALF_UP) / 100
 
 
 def _to_status(value: DocumentStatus | None) -> Status:

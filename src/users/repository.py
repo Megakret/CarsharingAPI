@@ -1,9 +1,11 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from src.generated.schemas import BillingUnit, RentHistoryCar
 from src.tables.tables import DocumentStatus, UserRole
 
 
@@ -17,12 +19,31 @@ class UserRecord:
     role: UserRole
 
 
+@dataclass(frozen=True)
+class CompletedRentRecord:
+    rent_id: int
+    start_time: datetime
+    end_time: datetime
+    default_price: Decimal
+    rate_id: int
+    rate_name: str
+    billing_unit: BillingUnit
+    cost_per_unit: Decimal
+    car: RentHistoryCar
+
+
 class UsersRepository(ABC):
-    """Интерфейс доступа к пользователям и документам.
+    """Интерфейс доступа к пользователям, документам и истории поездок.
 
     Все методы принимают `tx` — соединение с уже открытой транзакцией.
     Управление транзакцией остаётся на стороне вызывающего кода.
     """
+
+    @abstractmethod
+    async def get_completed_rents(
+        self, tx: AsyncConnection, user_id: int, *, limit: int, offset: int
+    ) -> list[CompletedRentRecord]:
+        """Вернуть страницу завершённых поездок пользователя, начиная с новых."""
 
     @abstractmethod
     async def get_by_email(self, tx: AsyncConnection, email: str) -> UserRecord | None:

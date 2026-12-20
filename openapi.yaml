@@ -372,6 +372,61 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /users/me/rents:
+    get:
+      summary: История завершённых поездок пользователя
+      description: >-
+        Возвращает завершённые поездки пользователя из JWT-токена.
+        Список отсортирован по времени окончания от новых к старым,
+        при совпадении времени — по убыванию идентификатора аренды.
+      operationId: get_rent_history
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Страница истории завершённых поездок
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentHistoryResponse'
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Требуется роль пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /cars/nearby:
     post:
       summary: Пользователь получает список ближайших автомобиля
@@ -1896,6 +1951,74 @@ components:
         require_repair:
           type: boolean
           description: Ручной признак необходимости экстренного ремонта
+    RentHistoryCar:
+      type: object
+      required: [id, brand, model_name]
+      properties:
+        id:
+          type: integer
+          description: Идентификатор автомобиля
+        brand:
+          type: string
+          description: Марка автомобиля
+        model_name:
+          type: string
+          description: Модель автомобиля
+    RentHistoryRate:
+      type: object
+      required: [id, name, billing_unit, cost_per_unit]
+      properties:
+        id:
+          type: integer
+          description: Идентификатор тарифа
+        name:
+          type: string
+          description: Название тарифа
+        billing_unit:
+          $ref: '#/components/schemas/BillingUnit'
+        cost_per_unit:
+          type: number
+          description: Стоимость единицы тарификации в копейках
+    CompletedRent:
+      type: object
+      required: [rent_id, start_time, end_time, car, rate, default_price, total_price]
+      properties:
+        rent_id:
+          type: integer
+          format: int64
+          description: Идентификатор аренды
+        start_time:
+          type: string
+          format: date-time
+          description: Время начала аренды с временной зоной
+        end_time:
+          type: string
+          format: date-time
+          description: Время окончания аренды с временной зоной
+        car:
+          $ref: '#/components/schemas/RentHistoryCar'
+        rate:
+          $ref: '#/components/schemas/RentHistoryRate'
+        default_price:
+          type: number
+          minimum: 0
+          description: Стартовая стоимость, сохранённая в записи аренды, в рублях
+        total_price:
+          type: number
+          minimum: 0
+          description: >-
+            Итоговая стоимость в рублях. К стартовой стоимости прибавляется
+            произведение цены из связанного тарифа на фактическую длительность
+            в единицах тарификации, включая дробную часть. Результат округляется
+            до копейки, половина копейки округляется вверх.
+    RentHistoryResponse:
+      type: object
+      required: [rents]
+      properties:
+        rents:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompletedRent'
     RentStartRequest:
       type: object
       required:

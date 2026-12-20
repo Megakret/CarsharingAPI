@@ -158,6 +158,50 @@ class Car(BaseModel):
     )
 
 
+class RentHistoryCar(BaseModel):
+    id: int = Field(..., description='Идентификатор автомобиля')
+    brand: str = Field(..., description='Марка автомобиля')
+    model_name: str = Field(..., description='Модель автомобиля')
+
+
+class RentHistoryRate(BaseModel):
+    id: int = Field(..., description='Идентификатор тарифа')
+    name: str = Field(..., description='Название тарифа')
+    billing_unit: BillingUnit
+    cost_per_unit: float = Field(
+        ..., description='Стоимость единицы тарификации в копейках'
+    )
+
+
+class CompletedRent(BaseModel):
+    rent_id: int = Field(..., description='Идентификатор аренды')
+    start_time: AwareDatetime = Field(
+        ..., description='Время начала аренды с временной зоной'
+    )
+    end_time: AwareDatetime = Field(
+        ..., description='Время окончания аренды с временной зоной'
+    )
+    car: RentHistoryCar
+    rate: RentHistoryRate
+    default_price: float = Field(
+        ..., ge=0, description='Стартовая стоимость, сохранённая в записи аренды, в рублях'
+    )
+    total_price: float = Field(
+        ...,
+        ge=0,
+        description=(
+            'Итоговая стоимость в рублях. К стартовой стоимости прибавляется '
+            'произведение цены из связанного тарифа на фактическую длительность '
+            'в единицах тарификации, включая дробную часть. Результат округляется '
+            'до копейки, половина копейки округляется вверх.'
+        ),
+    )
+
+
+class RentHistoryResponse(BaseModel):
+    rents: list[CompletedRent]
+
+
 class RentStartRequest(BaseModel):
     rate_id: float = Field(..., description='Идентификатор тарифа')
 

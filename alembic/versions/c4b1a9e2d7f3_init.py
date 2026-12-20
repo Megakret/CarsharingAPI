@@ -133,6 +133,8 @@ def upgrade() -> None:
 
     # Требуется для EXCLUDE-constraint по непересечению интервалов.
     op.execute("CREATE EXTENSION IF NOT EXISTS btree_gist")
+    # Требуется для колонок location типа geography(Point,4326).
+    op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
 
     metadata.create_all(bind=bind)
 
@@ -211,4 +213,5 @@ def downgrade() -> None:
     op.execute("DROP FUNCTION IF EXISTS prevent_api_key_unrevoke()")
     op.execute("DROP FUNCTION IF EXISTS prevent_mileage_decrease()")
     op.execute("DROP FUNCTION IF EXISTS check_vehicle_state_energy_consistency()")
+    op.execute("DROP EXTENSION IF EXISTS postgis")
     op.execute("DROP EXTENSION IF EXISTS btree_gist")

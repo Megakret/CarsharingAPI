@@ -23,6 +23,7 @@ from src.generated.schemas import (
     Coordinates,
     State,
 )
+from src.tables.geo import envelope, geopoint, latitude_of, longitude_of
 from src.tables.tables import (
     EnergyType,
     models,
@@ -55,7 +56,7 @@ def has_active_rent() -> Exists:
     )
 
 
-def select_cars() -> Select[int, Decimal, str, str, bool]:
+def select_cars() -> Select[tuple[int, Decimal, str, str, bool]]:
     return (
         select(
             vehicles.c.id,
@@ -177,24 +178,27 @@ class PostgresCarsRepository(CarsRepository):
     ) -> list[CarModel]:
         center_latitude = (bounding_box.min_latitude + bounding_box.max_latitude) / 2
         center_longitude = (bounding_box.min_longitude + bounding_box.max_longitude) / 2
-        latitude = func.radians(vehicle_states.c.latitude)
-        longitude = func.radians(vehicle_states.c.longitude)
-        center_lat = func.radians(center_latitude)
-        center_lon = func.radians(center_longitude)
-        cosine = (
-            func.sin(latitude) * func.sin(center_lat)
-            + func.cos(latitude) * func.cos(center_lat) * func.cos(longitude - center_lon)
+        distance = func.ST_Distance(
+            vehicle_states.c.location,
+            geopoint(center_latitude, center_longitude),
         )
-        distance = func.acos(func.least(1.0, func.greatest(-1.0, cosine)))
         query = (
             select_cars()
-            .add_columns(vehicle_states.c.latitude, vehicle_states.c.longitude)
+            .add_columns(
+                latitude_of(vehicle_states.c.location).label("latitude"),
+                longitude_of(vehicle_states.c.location).label("longitude"),
+            )
             .join(vehicle_states, vehicle_states.c.vehicle_id == vehicles.c.id)
             .where(
-                vehicle_states.c.latitude >= bounding_box.min_latitude,
-                vehicle_states.c.latitude <= bounding_box.max_latitude,
-                vehicle_states.c.longitude >= bounding_box.min_longitude,
-                vehicle_states.c.longitude <= bounding_box.max_longitude,
+                func.ST_Intersects(
+                    vehicle_states.c.location,
+                    envelope(
+                        bounding_box.min_latitude,
+                        bounding_box.min_longitude,
+                        bounding_box.max_latitude,
+                        bounding_box.max_longitude,
+                    ),
+                ),
                 _current_status() == State.available.value,
                 ~has_active_rent(),
             )
@@ -257,8 +261,9 @@ class PostgresCarsRepository(CarsRepository):
     ) -> None:
         values: dict[str, Any] = {
             "vehicle_id": car_id,
-            "latitude": state.location.latitude,
-            "longitude": state.location.longitude,
+            "location": geopoint(
+                state.location.latitude, state.location.longitude
+            ),
             "mileage": state.mileage,
         }
         # Пропущенные поля сохраняются; null очищает значение.

@@ -283,7 +283,16 @@ class Parking(BaseModel):
     )
     name: str = Field(..., description='Название парковки')
     address: str | None = Field(None, description='Адрес парковки')
-    location: Coordinates
+    location: Coordinates | None = None
+    boundary: list[Coordinates] | None = Field(
+        ...,
+        description=(
+            'Углы границы парковки (многоугольник); сервер замыкает контур. '
+            'Координаты location вычисляются как центроид границы. '
+            'NULL у старых парковок без границ.'
+        ),
+        min_length=3,
+    )
 
 
 class Parking1(BaseModel):

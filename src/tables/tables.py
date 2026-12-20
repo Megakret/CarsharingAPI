@@ -17,7 +17,6 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
-    Float,
     ForeignKey,
     Integer,
     MetaData,
@@ -30,6 +29,8 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
 )
+
+from src.tables.geo import POINT_GEOGRAPHY, POLYGON_GEOGRAPHY
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -249,19 +250,11 @@ vehicle_states = Table(
         ForeignKey("vehicles.id", ondelete="CASCADE"),
         primary_key=True,
     ),
-    Column("latitude", Float, nullable=False),
-    Column("longitude", Float, nullable=False),
+    # Координаты автомобиля в PostGIS geography (WGS84).
+    Column("location", POINT_GEOGRAPHY, nullable=False),
     Column("mileage", Integer, nullable=False),
     Column("fuel_level", SmallInteger, nullable=True),
     Column("battery_level", SmallInteger, nullable=True),
-    CheckConstraint(
-        "latitude >= -90 AND latitude <= 90",
-        name="latitude_range",
-    ),
-    CheckConstraint(
-        "longitude >= -180 AND longitude <= 180",
-        name="longitude_range",
-    ),
     CheckConstraint("mileage >= 0", name="mileage_nonnegative"),
     CheckConstraint(
         "fuel_level IS NULL OR (fuel_level >= 0 AND fuel_level <= 100)",
@@ -336,16 +329,10 @@ parking_lots = Table(
     Column("id", BigInteger, primary_key=True),
     Column("name", String(255), nullable=False),
     Column("address", Text, nullable=True),
-    Column("latitude", Float, nullable=False),
-    Column("longitude", Float, nullable=False),
-    CheckConstraint(
-        "latitude >= -90 AND latitude <= 90",
-        name="latitude_range",
-    ),
-    CheckConstraint(
-        "longitude >= -180 AND longitude <= 180",
-        name="longitude_range",
-    ),
+    # Координаты парковки в PostGIS geography (WGS84); центроид boundary.
+    Column("location", POINT_GEOGRAPHY, nullable=False),
+    # Границы парковки; NULL у старых парковок, которые не участвуют в проверке.
+    Column("boundary", POLYGON_GEOGRAPHY, nullable=True),
 )
 
 api_key_id_seq = Sequence("api_key_id_seq", metadata=metadata)

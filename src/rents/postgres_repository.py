@@ -10,14 +10,17 @@ from src.rents.repository import (
     RentRecord,
     RentsRepository,
 )
+from src.tables.geo import Geometry
 from src.tables.tables import (
     driver_licenses,
     models,
+    parking_lots,
     passports,
     rates,
     rent_sessions,
     users,
     vehicles,
+    vehicle_states,
 )
 
 
@@ -38,6 +41,21 @@ class PostgresRentsRepository(RentsRepository):
                 .where(document.c.user_id == user_id)
                 .with_for_update(read=True)
             )
+
+    async def is_car_on_parking(self, tx: AsyncConnection, car_id: int) -> bool:
+        result = await tx.execute(
+            select(
+                exists().where(
+                    vehicle_states.c.vehicle_id == car_id,
+                    parking_lots.c.boundary.is_not(None),
+                    func.ST_Covers(
+                        parking_lots.c.boundary.cast(Geometry()),
+                        vehicle_states.c.location.cast(Geometry()),
+                    ),
+                )
+            )
+        )
+        return bool(result.scalar_one())
 
     async def current_time(self, tx: AsyncConnection) -> datetime:
         result = await tx.execute(select(func.statement_timestamp()))

@@ -54,6 +54,7 @@ class Parking:
     name: str
     address: str | None
     location: Coordinates
+    boundary: tuple[Coordinates, ...] | None = None
 
 
 class CarSharingApi:
@@ -134,6 +135,16 @@ class CarSharingApi:
         for item in items:
             parking = item.get("parking") or {}
             location = parking.get("location") or {}
+            raw_boundary = parking.get("boundary")
+            boundary: tuple[Coordinates, ...] | None = None
+            if raw_boundary:
+                boundary = tuple(
+                    Coordinates(
+                        latitude=float(point["latitude"]),
+                        longitude=float(point["longitude"]),
+                    )
+                    for point in raw_boundary
+                )
             result.append(
                 Parking(
                     id=int(item.get("id") or parking.get("id") or 0),
@@ -145,6 +156,7 @@ class CarSharingApi:
                         latitude=float(location["latitude"]),
                         longitude=float(location["longitude"]),
                     ),
+                    boundary=boundary,
                 )
             )
         return result

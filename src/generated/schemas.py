@@ -126,7 +126,9 @@ class BillingUnit(Enum):
 
 
 class Rate(BaseModel):
-    id: float | None = Field(None, description='Идентификатор тарифа')
+    id: int | None = Field(
+        default=None, gt=0, strict=True, description='Идентификатор тарифа'
+    )
     billing_unit: BillingUnit
     cost_per_unit: float = Field(
         ..., description='Стоимость за единицу тарификации в копейках'
@@ -136,7 +138,7 @@ class Rate(BaseModel):
 
 
 class Rate1(BaseModel):
-    id: float
+    id: int = Field(gt=0)
     rate: Rate
 
 
@@ -190,7 +192,7 @@ class CarState(BaseModel):
 
 
 class RatesPostResponse(BaseModel):
-    id: float | None = None
+    id: int | None = Field(default=None, gt=0)
     rate: Rate | None = None
 
 
@@ -199,14 +201,16 @@ class NearbyParkingsRequest(BaseModel):
 
 
 class Parking(BaseModel):
-    id: float | None = Field(None, description='Идентификатор парковки')
+    id: int | None = Field(
+        default=None, gt=0, strict=True, description='Идентификатор парковки'
+    )
     name: str = Field(..., description='Название парковки')
     address: str | None = Field(None, description='Адрес парковки')
     location: Coordinates
 
 
 class Parking1(BaseModel):
-    id: float
+    id: int = Field(gt=0)
     parking: Parking
 
 
@@ -215,7 +219,7 @@ class NearbyParkingsResponse(BaseModel):
 
 
 class ParkingPostResponse(BaseModel):
-    id: float | None = None
+    id: int | None = Field(default=None, gt=0)
     parking: Parking | None = None
 
 

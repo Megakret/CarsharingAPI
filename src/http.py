@@ -76,6 +76,14 @@ async def get_transaction() -> AsyncIterator[AsyncConnection]:
 
 
 Transaction = Annotated[AsyncConnection, Depends(get_transaction, scope="function")]
+
+
+def parse_integer_path_id(value: str) -> int:
+    if not value.isascii() or not value.isdecimal():
+        raise ValueError("Идентификатор должен состоять из цифр")
+    return int(value)
+
+
 CarId = Annotated[int, Path(gt=0, description="Идентификатор автомобиля")]
 Limit = Annotated[int, Query(ge=1, le=1000)]
 Offset = Annotated[int, Query(ge=0)]

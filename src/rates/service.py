@@ -59,7 +59,7 @@ class RatesService:
         updated = await self._repository.update(
             tx,
             rate_id,
-            rate.model_copy(update={"id": float(rate_id)}),
+            rate.model_copy(update={"id": rate_id}),
         )
         if not updated:
             raise RateNotFoundError(rate_id)
@@ -71,7 +71,7 @@ class RatesService:
 
 
 def _validate_rate(rate: Rate) -> None:
-    if len(rate.name) > 255 or "\x00" in rate.name:
+    if len(rate.name) > 255:
         raise InvalidRateError("Некорректное название тарифа")
     if not 0 <= rate.cost_per_unit <= 99_999_999.99:
         raise InvalidRateError("Стоимость должна быть от 0 до 99 999 999,99 копейки")

@@ -7,7 +7,6 @@ from src.generated.schemas import BillingUnit, Rate
 from src.rates.repository import InvalidRateError, RatesRepository
 from src.tables.tables import rates
 
-_RATE_IDS = range(-(2**31), 2**31)
 _is_active = and_(
     rates.c.active_from <= func.now(),
     or_(rates.c.active_to.is_(None), rates.c.active_to > func.now()),
@@ -29,12 +28,7 @@ class PostgresRatesRepository(RatesRepository):
         rate_name: str | None = None,
         billing_unit: BillingUnit | None = None,
     ) -> list[Rate]:
-        # PostgreSQL не хранит символ U+0000 в текстовых полях.
-        # Такое имя не может совпасть ни с одним тарифом.
-        if rate_name is not None and "\x00" in rate_name:
-            return []
-
-        statement = select(*_rate_fields).order_by(rates.c.id)
+        statement = select(*_rate_fields).where(rates.c.id > 0).order_by(rates.c.id)
         if rate_name is not None:
             statement = statement.where(rates.c.name == rate_name)
         if billing_unit is not None:
@@ -43,8 +37,6 @@ class PostgresRatesRepository(RatesRepository):
         return [Rate.model_validate(row) for row in rows]
 
     async def get_by_id(self, tx: AsyncConnection, rate_id: int) -> Rate | None:
-        if rate_id not in _RATE_IDS:
-            return None
         statement = select(*_rate_fields).where(rates.c.id == rate_id)
         row = (await tx.execute(statement)).mappings().one_or_none()
         return Rate.model_validate(row) if row is not None else None
@@ -72,8 +64,6 @@ class PostgresRatesRepository(RatesRepository):
         return Rate.model_validate(row)
 
     async def update(self, tx: AsyncConnection, rate_id: int, rate: Rate) -> bool:
-        if rate_id not in _RATE_IDS:
-            return False
         statement = (
             update(rates)
             .where(rates.c.id == rate_id)
@@ -90,7 +80,6 @@ class PostgresRatesRepository(RatesRepository):
                 active_to=None,
             )
         else:
-            # Сохраняем дату уже завершённого периода и учитываем будущую дату начала.
             statement = statement.values(
                 active_to=func.least(
                     rates.c.active_to, func.greatest(rates.c.active_from, func.now())
@@ -107,8 +96,6 @@ class PostgresRatesRepository(RatesRepository):
         return result.scalar_one_or_none() is not None
 
     async def delete(self, tx: AsyncConnection, rate_id: int) -> bool:
-        if rate_id not in _RATE_IDS:
-            return False
         statement = delete(rates).where(rates.c.id == rate_id).returning(rates.c.id)
         try:
             result = await tx.execute(statement)

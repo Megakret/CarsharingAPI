@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import messagebox
 
 from api_client import ApiError, CarSharingApi, Parking
@@ -46,6 +47,7 @@ class CarDemoApp(tk.Tk):
         super().__init__()
         self.title("Carsharing — демонстрация аренды")
         self.resizable(False, False)
+        self._apply_cyrillic_fonts()
 
         self.api: CarSharingApi | None = None
         self.connected = False
@@ -70,6 +72,29 @@ class CarDemoApp(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
         self._redraw()
+
+    def _apply_cyrillic_fonts(self) -> None:
+        """Задать шрифт с поддержкой кириллицы для всех виджетов.
+
+        Дефолтный шрифт Tk на некоторых Linux-системах не содержит кириллицы,
+        из-за чего подписи на кнопках и перед числами не отображаются.
+        """
+        for name in (
+            "TkDefaultFont",
+            "TkTextFont",
+            "TkMenuFont",
+            "TkHeadingFont",
+            "TkCaptionFont",
+            "TkTooltipFont",
+        ):
+            try:
+                tkfont.nametofont(name).configure(family="Adwaita Mono")
+            except tk.TclError:
+                pass
+        try:
+            tkfont.nametofont("TkFixedFont").configure(family="Adwaita Mono Mono")
+        except tk.TclError:
+            pass
 
     # ------------------------------------------------------------------ UI --
     def _build_config_frame(self) -> None:
@@ -127,7 +152,7 @@ class CarDemoApp(tk.Tk):
 
         self.status_var = tk.StringVar(value="Заблокирован")
         self.status_label = tk.Label(
-            frame, textvariable=self.status_var, font=("Helvetica", 20, "bold")
+            frame, textvariable=self.status_var, font=("Adwaita Mono", 20, "bold")
         )
         self.status_label.pack(anchor="w")
 
@@ -300,12 +325,12 @@ class CarDemoApp(tk.Tk):
             fill=fill, outline="#ffffff", width=2,
         )
         canvas.create_text(
-            x, y, text="P", fill="#ffffff", font=("Helvetica", 12, "bold")
+            x, y, text="P", fill="#ffffff", font=("Adwaita Mono", 12, "bold")
         )
         if parked:
             canvas.create_text(
                 x, y - 24, text=parking.name,
-                fill="#065f46", font=("Helvetica", 9, "bold"),
+                fill="#065f46", font=("Adwaita Mono", 9, "bold"),
             )
 
     # ------------------------------------------------------------- статус --

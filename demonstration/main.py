@@ -364,6 +364,7 @@ class CarDemoApp(tk.Tk):
     def _start_loops(self) -> None:
         self.after(COMMAND_INTERVAL_MS, self._tick_commands)
         self.after(STATE_INTERVAL_MS, self._tick_state)
+        self.after(PARKING_INTERVAL_MS, self._tick_parkings)
 
     def _tick_commands(self) -> None:
         if not self.connected or self._closing:
@@ -411,6 +412,26 @@ class CarDemoApp(tk.Tk):
             longitude=self.car_lon,
             mileage=int(self.mileage_km),
         )
+
+    def _tick_parkings(self) -> None:
+        if not self.connected or self._closing:
+            return
+        try:
+            self._fetch_parkings()
+        except ApiError as exc:
+            self._set_error(str(exc))
+        self.after(PARKING_INTERVAL_MS, self._tick_parkings)
+
+    def _fetch_parkings(self) -> None:
+        if self.api is None:
+            return
+        self.parkings = self.api.nearby_parkings(
+            min_latitude=self.car_lat - HALF_SPAN_DEG,
+            min_longitude=self.car_lon - HALF_SPAN_DEG,
+            max_latitude=self.car_lat + HALF_SPAN_DEG,
+            max_longitude=self.car_lon + HALF_SPAN_DEG,
+        )
+        self._redraw()
 
 
 def main() -> None:

@@ -91,7 +91,7 @@ class PostgresMaintenanceRepository(MaintenanceRepository):
         reason: Reason | None,
         limit: int,
         offset: int,
-    ) -> list[MaintenanceCandidate]:
+    ) -> list[Car1]:
         maintenance_needed = or_(
             vehicles.c.require_repair.is_(True),
             _maintenance_due(due_before),

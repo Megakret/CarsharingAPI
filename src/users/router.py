@@ -63,7 +63,7 @@ Admin = Annotated[AuthUser, Depends(require_role(UserRole.admin))]
 
 
 async def get_rent_history(
-    current: Annotated[AuthUser, Depends(require_role(UserRole.user))],
+    current: Annotated[AuthUser, Depends(require_role(UserRole.user, UserRole.admin))],
     tx: Transaction,
     service: Service,
     limit: Limit = 100,

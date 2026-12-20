@@ -21,7 +21,7 @@ CREATE TABLE sensor_keys (
     id BIGINT PRIMARY KEY DEFAULT nextval('{_SEQUENCE}'),
     key_hash TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
-    vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE RESTRICT,
+    vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE RESTRICT,
     created_at TIMESTAMPTZ NOT NULL,
     expires_at TIMESTAMPTZ,
     revoked_at TIMESTAMPTZ,
@@ -30,7 +30,9 @@ CREATE TABLE sensor_keys (
     CONSTRAINT ck_sensor_keys_revoked_after_created
         CHECK (revoked_at IS NULL OR revoked_at >= created_at),
     CONSTRAINT ck_sensor_keys_revoked_before_expires
-        CHECK (revoked_at IS NULL OR expires_at IS NULL OR revoked_at <= expires_at)
+        CHECK (revoked_at IS NULL OR expires_at IS NULL OR revoked_at <= expires_at),
+    CONSTRAINT ck_sensor_keys_vehicle_or_revoked
+        CHECK (vehicle_id IS NOT NULL OR revoked_at IS NOT NULL)
 )
 """
 
@@ -88,15 +90,16 @@ def upgrade() -> None:
     op.execute(_CREATE_SENSOR_KEYS)
     op.execute(_CREATE_MAINTENANCE_KEYS)
 
-    # Датчики без привязки к машине — легаси-ключи, которые предыдущая миграция
-    # (b2d7f4a91c63) уже отозвала. Они не переносятся: vehicle_id NOT NULL.
+    # Переносим все ключи датчиков, включая легаси-ключи без привязки к машине:
+    # предыдущая миграция (b2d7f4a91c63) их отозвала, поэтому vehicle_id может
+    # быть NULL, а revoked_at — заполнен.
     op.execute(
         """
         INSERT INTO sensor_keys
             (id, key_hash, name, vehicle_id, created_at, expires_at, revoked_at)
         SELECT id, key_hash, name, vehicle_id, created_at, expires_at, revoked_at
         FROM api_keys
-        WHERE role = 'sensor' AND vehicle_id IS NOT NULL
+        WHERE role = 'sensor'
         """
     )
     op.execute(

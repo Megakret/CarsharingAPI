@@ -360,7 +360,7 @@ sensor_keys = Table(
         "vehicle_id",
         Integer,
         ForeignKey("vehicles.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
     ),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("expires_at", DateTime(timezone=True), nullable=True),
@@ -376,6 +376,10 @@ sensor_keys = Table(
     CheckConstraint(
         "revoked_at IS NULL OR expires_at IS NULL OR revoked_at <= expires_at",
         name="revoked_before_expires",
+    ),
+    CheckConstraint(
+        "vehicle_id IS NOT NULL OR revoked_at IS NOT NULL",
+        name="vehicle_or_revoked",
     ),
 )
 

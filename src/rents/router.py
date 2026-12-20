@@ -139,7 +139,7 @@ async def get_rent(
     operation_id="finish_rent",
     status_code=status.HTTP_201_CREATED,
     response_model=RentFinishResponse,
-    responses=AUTH_NOT_FOUND_RESPONSES,
+    responses=CONFLICT_RESPONSES,
 )
 async def finish_rent(
     car_id: CarId, rent_id: RentId, current: Renter, tx: Transaction, service: Service
@@ -150,3 +150,5 @@ async def finish_rent(
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except RentAccessError as exc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
+    except RentConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc

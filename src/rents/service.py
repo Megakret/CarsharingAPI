@@ -111,6 +111,8 @@ class RentsService:
         record = await self._owned_rent(tx, car_id, rent_id, user_id)
         if record.end_time is not None:
             return RentFinishResponse()
+        if not await self._repository.is_car_on_parking(tx, car_id):
+            raise RentConflictError("Автомобиль должен находиться на парковке")
         finished_at = max(await self._repository.current_time(tx), record.start_time)
         await self._repository.finish(tx, rent_id, finished_at)
         await self._commands.create_command(

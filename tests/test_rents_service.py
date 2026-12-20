@@ -24,10 +24,11 @@ from src.rents.repository import (
     RentNotFoundError,
 )
 from src.rents.service import RentsService
-from src.tables.geo import geopoint
+from src.tables.geo import geopoint, geopolygon
 from src.tables.tables import (
     driver_licenses,
     models,
+    parking_lots,
     passports,
     rates,
     rent_sessions,
@@ -89,6 +90,20 @@ class RentsFixture(unittest.IsolatedAsyncioTestCase):
                     base_price=Decimal("123.45"),
                 )
                 .returning(models.c.id)
+            )
+        ).scalar_one()
+        self.parking_id = (
+            await self.tx.execute(
+                insert(parking_lots)
+                .values(
+                    name="Rents test parking " + uuid4().hex,
+                    address=None,
+                    location=geopoint(55, 37),
+                    boundary=geopolygon(
+                        [(54.9, 36.9), (54.9, 37.1), (55.1, 37.1), (55.1, 36.9)]
+                    ),
+                )
+                .returning(parking_lots.c.id)
             )
         ).scalar_one()
         self.user_id = await self._user()
@@ -457,6 +472,65 @@ class RentsServiceTests(RentsFixture):
             True,
         )
 
+    async def test_finish_requires_car_on_parking(self) -> None:
+        rent_id = (await self._start()).rent.rent_id
+        await self.tx.execute(
+            update(vehicle_states)
+            .where(vehicle_states.c.vehicle_id == self.car_id)
+            .values(location=geopoint(56, 38))
+        )
+
+        with self.assertRaises(RentConflictError):
+            await self.service.finish_rent(self.tx, self.car_id, rent_id, self.user_id)
+
+        record = await self.repository.get_by_id(self.tx, rent_id)
+        assert record is not None
+        self.assertIsNone(record.end_time)
+        self.assertEqual(await self._command_types(), ["unlock"])
+
+        await self.tx.execute(
+            update(vehicle_states)
+            .where(vehicle_states.c.vehicle_id == self.car_id)
+            .values(location=geopoint(55.01, 37.01))
+        )
+        await self.service.finish_rent(self.tx, self.car_id, rent_id, self.user_id)
+        record = await self.repository.get_by_id(self.tx, rent_id)
+        assert record is not None
+        self.assertIsNotNone(record.end_time)
+        self.assertEqual(await self._command_types(), ["lock"])
+
+    async def test_finish_without_vehicle_position_conflicts(self) -> None:
+        rent_id = (await self._start()).rent.rent_id
+        await self.tx.execute(
+            delete(vehicle_states).where(vehicle_states.c.vehicle_id == self.car_id)
+        )
+        with self.assertRaises(RentConflictError):
+            await self.service.finish_rent(self.tx, self.car_id, rent_id, self.user_id)
+
+    async def test_finish_ignores_parking_without_boundary(self) -> None:
+        rent_id = (await self._start()).rent.rent_id
+        await self.tx.execute(
+            update(parking_lots)
+            .where(parking_lots.c.id == self.parking_id)
+            .values(boundary=None)
+        )
+        with self.assertRaises(RentConflictError):
+            await self.service.finish_rent(self.tx, self.car_id, rent_id, self.user_id)
+
+    async def test_repeated_finish_is_idempotent_off_parking(self) -> None:
+        rent_id = (await self._start()).rent.rent_id
+        await self.service.finish_rent(self.tx, self.car_id, rent_id, self.user_id)
+        await self.tx.execute(
+            update(vehicle_states)
+            .where(vehicle_states.c.vehicle_id == self.car_id)
+            .values(location=geopoint(56, 38))
+        )
+        response = await self.service.finish_rent(
+            self.tx, self.car_id, rent_id, self.user_id
+        )
+        self.assertEqual(response.model_dump(), {})
+        self.assertEqual(await self._command_types(), ["lock"])
+
     async def test_get_finished_rent_reports_conflict(self) -> None:
         rent_id = (await self._start()).rent.rent_id
         await self.service.finish_rent(self.tx, self.car_id, rent_id, self.user_id)
@@ -523,6 +597,9 @@ class RentsConcurrencyTests(RentsFixture):
             )
             await tx.execute(
                 delete(users).where(users.c.id.in_([self.user_id, self.other_user_id]))
+            )
+            await tx.execute(
+                delete(parking_lots).where(parking_lots.c.id == self.parking_id)
             )
             await tx.execute(delete(rates).where(rates.c.id == self.rate_id))
             await tx.execute(delete(models).where(models.c.id == self.model_id))

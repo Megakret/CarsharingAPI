@@ -54,6 +54,10 @@ class RentsRepository(ABC):
         """Заблокировать тариф; вернуть его активность и время проверки либо None."""
 
     @abstractmethod
+    async def is_car_on_parking(self, tx: AsyncConnection, car_id: int) -> bool:
+        """Вернуть True, если текущая позиция авто внутри границы парковки."""
+
+    @abstractmethod
     async def current_time(self, tx: AsyncConnection) -> datetime: ...
 
     @abstractmethod

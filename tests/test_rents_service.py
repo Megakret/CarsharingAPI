@@ -24,6 +24,7 @@ from src.rents.repository import (
     RentNotFoundError,
 )
 from src.rents.service import RentsService
+from src.tables.geo import geopoint
 from src.tables.tables import (
     driver_licenses,
     models,
@@ -144,7 +145,10 @@ class RentsFixture(unittest.IsolatedAsyncioTestCase):
         ).scalar_one()
         await self.tx.execute(
             insert(vehicle_states).values(
-                vehicle_id=car_id, latitude=55, longitude=37, mileage=100, fuel_level=50
+                vehicle_id=car_id,
+                location=geopoint(55, 37),
+                mileage=100,
+                fuel_level=50,
             )
         )
         await self.tx.execute(

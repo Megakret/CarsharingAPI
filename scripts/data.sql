@@ -204,11 +204,16 @@ FROM generate_series(1, 100) AS gs;
 -- ---------------------------------------------------------------------------
 -- Состояние автомобилей (100): согласовано с типом двигателя модели
 -- ---------------------------------------------------------------------------
-INSERT INTO vehicle_states (vehicle_id, latitude, longitude, mileage, fuel_level, battery_level)
+INSERT INTO vehicle_states (vehicle_id, location, mileage, fuel_level, battery_level)
 SELECT
     v.id,
-    (55.5 + (v.id % 100) * 0.005)::double precision,
-    (37.4 + (v.id % 100) * 0.005)::double precision,
+    ST_SetSRID(
+        ST_MakePoint(
+            37.4 + (v.id % 100) * 0.005,
+            55.5 + (v.id % 100) * 0.005
+        ),
+        4326
+    )::geography,
     (v.id * 137) % 200000,
     CASE WHEN m.energy_type = 'electric' THEN NULL ELSE (v.id * 7) % 101 END,
     CASE WHEN m.energy_type = 'fuel' THEN NULL ELSE (v.id * 11) % 101 END
@@ -279,13 +284,18 @@ FROM generate_series(1, 50) AS gs;
 -- ---------------------------------------------------------------------------
 -- Парковки (15)
 -- ---------------------------------------------------------------------------
-INSERT INTO parking_lots (id, name, address, latitude, longitude)
+INSERT INTO parking_lots (id, name, address, location)
 SELECT
     gs,
     'Парковка №' || gs,
     CASE WHEN gs = 15 THEN NULL ELSE 'г. Москва, ул. Примерная, д. ' || gs END,
-    (55.6 + (gs % 15) * 0.01)::double precision,
-    (37.5 + (gs % 15) * 0.01)::double precision
+    ST_SetSRID(
+        ST_MakePoint(
+            37.5 + (gs % 15) * 0.01,
+            55.6 + (gs % 15) * 0.01
+        ),
+        4326
+    )::geography
 FROM generate_series(1, 15) AS gs;
 
 -- ---------------------------------------------------------------------------
@@ -336,10 +346,10 @@ INSERT INTO vehicle_passports (
     (102, 'DEMO0000000000102', '0102', '000102', DATE '2022-02-10', 2022, 'серый',  'B'),
     (103, 'DEMO0000000000103', '0103', '000103', DATE '2022-03-10', 2022, 'чёрный', 'B');
 
-INSERT INTO vehicle_states (vehicle_id, latitude, longitude, mileage, fuel_level, battery_level) VALUES
-    (101, 55.65, 37.55, 10000, 80, NULL),
-    (102, 55.66, 37.56, 10000, 75, NULL),
-    (103, 55.64, 37.54, 10000, 90, NULL);
+INSERT INTO vehicle_states (vehicle_id, location, mileage, fuel_level, battery_level) VALUES
+    (101, ST_SetSRID(ST_MakePoint(37.55, 55.65), 4326)::geography, 10000, 80, NULL),
+    (102, ST_SetSRID(ST_MakePoint(37.56, 55.66), 4326)::geography, 10000, 75, NULL),
+    (103, ST_SetSRID(ST_MakePoint(37.54, 55.64), 4326)::geography, 10000, 90, NULL);
 
 INSERT INTO vehicle_status_history (vehicle_id, status, active_from, active_to) VALUES
     (101, 'available', now() - interval '1 day', NULL),

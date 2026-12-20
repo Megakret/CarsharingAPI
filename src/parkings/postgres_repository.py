@@ -1,12 +1,25 @@
-from math import cos, radians
+from typing import Any
 
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.sql import Select
 
 from src.generated.schemas import BoundingBox, Coordinates, Parking
 from src.parkings.repository import ParkingsRepository
+from src.tables.geo import envelope, geopoint, latitude_of, longitude_of
 from src.tables.tables import parking_lots
+
+
+def _select_parkings() -> Select[Any]:
+    return select(
+        parking_lots.c.id,
+        parking_lots.c.name,
+        parking_lots.c.address,
+        latitude_of(parking_lots.c.location).label("latitude"),
+        longitude_of(parking_lots.c.location).label("longitude"),
+    )
+
 
 class PostgresParkingsRepository(ParkingsRepository):
     async def get_nearby(
@@ -18,32 +31,31 @@ class PostgresParkingsRepository(ParkingsRepository):
         limit: int,
         offset: int,
     ) -> list[Parking]:
-        center_latitude = radians(
-            (bounding_box.min_latitude + bounding_box.max_latitude) / 2
-        )
-        center_longitude = radians(
-            (bounding_box.min_longitude + bounding_box.max_longitude) / 2
-        )
-        latitude = func.radians(parking_lots.c.latitude)
-        longitude = func.radians(parking_lots.c.longitude)
-        haversine = (
-            func.power(func.sin((latitude - center_latitude) / 2), 2)
-            + cos(center_latitude)
-            * func.cos(latitude)
-            * func.power(func.sin((longitude - center_longitude) / 2), 2)
+        center_latitude = (
+            bounding_box.min_latitude + bounding_box.max_latitude
+        ) / 2
+        center_longitude = (
+            bounding_box.min_longitude + bounding_box.max_longitude
+        ) / 2
+        distance = func.ST_Distance(
+            parking_lots.c.location,
+            geopoint(center_latitude, center_longitude),
         )
         statement = (
-            select(parking_lots)
+            _select_parkings()
             .where(
                 parking_lots.c.id > 0,
-                parking_lots.c.latitude.between(
-                    bounding_box.min_latitude, bounding_box.max_latitude
-                ),
-                parking_lots.c.longitude.between(
-                    bounding_box.min_longitude, bounding_box.max_longitude
+                func.ST_Intersects(
+                    parking_lots.c.location,
+                    envelope(
+                        bounding_box.min_latitude,
+                        bounding_box.min_longitude,
+                        bounding_box.max_latitude,
+                        bounding_box.max_longitude,
+                    ),
                 ),
             )
-            .order_by(haversine, parking_lots.c.id)
+            .order_by(distance, parking_lots.c.id)
             .limit(limit)
             .offset(offset)
         )
@@ -55,7 +67,7 @@ class PostgresParkingsRepository(ParkingsRepository):
         return [_to_parking(row) for row in rows]
 
     async def get_by_id(self, tx: AsyncConnection, parking_id: int) -> Parking | None:
-        statement = select(parking_lots).where(parking_lots.c.id == parking_id)
+        statement = _select_parkings().where(parking_lots.c.id == parking_id)
         row = (await tx.execute(statement)).mappings().one_or_none()
         return _to_parking(row) if row is not None else None
 
@@ -63,7 +75,13 @@ class PostgresParkingsRepository(ParkingsRepository):
         statement = (
             insert(parking_lots)
             .values(**_parking_values(parking))
-            .returning(parking_lots)
+            .returning(
+                parking_lots.c.id,
+                parking_lots.c.name,
+                parking_lots.c.address,
+                latitude_of(parking_lots.c.location).label("latitude"),
+                longitude_of(parking_lots.c.location).label("longitude"),
+            )
         )
         row = (await tx.execute(statement)).mappings().one()
         return _to_parking(row)
@@ -99,10 +117,9 @@ def _to_parking(row: RowMapping) -> Parking:
     )
 
 
-def _parking_values(parking: Parking) -> dict[str, str | float | None]:
+def _parking_values(parking: Parking) -> dict[str, Any]:
     return {
         "name": parking.name,
         "address": parking.address,
-        "latitude": parking.location.latitude,
-        "longitude": parking.location.longitude,
+        "location": geopoint(parking.location.latitude, parking.location.longitude),
     }

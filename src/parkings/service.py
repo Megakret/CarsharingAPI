@@ -79,9 +79,3 @@ def _validate_parking(parking: Parking) -> None:
         raise InvalidParkingDataError(
             "Название парковки должно быть не длиннее 255 символов"
         )
-    if "\x00" in parking.name or (
-        parking.address is not None and "\x00" in parking.address
-    ):
-        raise InvalidParkingDataError(
-            "Название и адрес парковки не должны содержать U+0000"
-        )

@@ -29,11 +29,6 @@ class PostgresRatesRepository(RatesRepository):
         rate_name: str | None = None,
         billing_unit: BillingUnit | None = None,
     ) -> list[Rate]:
-        # PostgreSQL не хранит символ U+0000 в текстовых полях.
-        # Такое имя не может совпасть ни с одним тарифом.
-        if rate_name is not None and "\x00" in rate_name:
-            return []
-
         statement = select(*_rate_fields).where(rates.c.id > 0).order_by(rates.c.id)
         if rate_name is not None:
             statement = statement.where(rates.c.name == rate_name)

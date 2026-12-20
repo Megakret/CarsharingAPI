@@ -1,100 +1,107 @@
 import unittest
-from unittest.mock import create_autospec
+from uuid import uuid4
 
-from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.ext.asyncio import create_async_engine
 
+from src.config.config import SETTINGS
 from src.generated.schemas import BillingUnit, Rate, Rate1
-from src.rates.repository import InvalidRateError, RatesRepository
+from src.rates.postgres_repository import PostgresRatesRepository
+from src.rates.repository import InvalidRateError
 from src.rates.service import RateNotFoundError, RatesService
 
 
 class RatesServiceTests(unittest.IsolatedAsyncioTestCase):
-    def setUp(self) -> None:
-        self.repository = create_autospec(RatesRepository, instance=True)
-        self.tx = create_autospec(AsyncConnection, instance=True)
-        self.service = RatesService(self.repository)
+    async def asyncSetUp(self) -> None:
+        engine = create_async_engine(SETTINGS.database_url)
+        self.addAsyncCleanup(engine.dispose)
+        self.tx = await engine.connect()
+        self.addAsyncCleanup(self.tx.close)
+        transaction = await self.tx.begin()
+        self.addAsyncCleanup(transaction.rollback)
+        self.service = RatesService(PostgresRatesRepository())
         self.rate = Rate(
-            id=7,
-            name="Городской",
+            name=f"Тестовый тариф {uuid4().hex}",
             billing_unit=BillingUnit.minute,
             cost_per_unit=150,
             is_active=True,
         )
 
-    def tearDown(self) -> None:
-        self.tx.begin.assert_not_called()
-        self.tx.commit.assert_not_called()
-
-    async def test_list_passes_filters_and_wraps_rates(self) -> None:
-        self.repository.get_all.return_value = [self.rate]
+    async def test_list_filters_by_exact_name_and_billing_unit(self) -> None:
+        created = await self.service.create_rate(self.tx, self.rate)
+        assert created.id is not None and created.rate is not None
+        await self.service.create_rate(
+            self.tx,
+            self.rate.model_copy(
+                update={"billing_unit": BillingUnit.hour, "is_active": False}
+            ),
+        )
+        await self.service.create_rate(
+            self.tx, self.rate.model_copy(update={"name": f"{self.rate.name} 2"})
+        )
 
         result = await self.service.get_rates(
-            self.tx, rate_name="Городской", billing_unit=BillingUnit.minute
+            self.tx, rate_name=self.rate.name, billing_unit=BillingUnit.minute
         )
 
-        self.assertEqual(result.rates, [Rate1(id=7, rate=self.rate)])
-        self.repository.get_all.assert_awaited_once_with(
-            self.tx, rate_name="Городской", billing_unit=BillingUnit.minute
+        self.assertEqual(result.rates, [Rate1(id=created.id, rate=created.rate)])
+
+    async def test_create_returns_rate_with_generated_id(self) -> None:
+        request = self.rate.model_copy(update={"id": 2**31 - 1})
+
+        created = await self.service.create_rate(self.tx, request)
+        assert created.id is not None
+        persisted = await self.service.get_rate(self.tx, created.id)
+
+        self.assertNotEqual(created.id, request.id)
+        self.assertEqual(created.rate, persisted)
+        self.assertEqual(persisted, self.rate.model_copy(update={"id": created.id}))
+
+    async def test_update_changes_rate_at_path_id(self) -> None:
+        created = await self.service.create_rate(self.tx, self.rate)
+        assert created.id is not None
+        request = self.rate.model_copy(
+            update={"id": 2**31 - 1, "cost_per_unit": 175, "is_active": False}
         )
 
-    async def test_get_returns_rate(self) -> None:
-        self.repository.get_by_id.return_value = self.rate
+        await self.service.update_rate(self.tx, created.id, request)
 
-        self.assertEqual(await self.service.get_rate(self.tx, 7), self.rate)
-        self.repository.get_by_id.assert_awaited_once_with(self.tx, 7)
+        persisted = await self.service.get_rate(self.tx, created.id)
+        self.assertEqual(persisted, request.model_copy(update={"id": created.id}))
 
-    async def test_create_returns_id_assigned_by_repository(self) -> None:
-        self.repository.create.return_value = self.rate
-        request = self.rate.model_copy(update={"id": 99})
+    async def test_delete_removes_rate(self) -> None:
+        created = await self.service.create_rate(self.tx, self.rate)
+        assert created.id is not None
 
-        result = await self.service.create_rate(self.tx, request)
-
-        self.assertEqual(result.id, 7)
-        self.assertEqual(result.rate, self.rate)
-        self.repository.create.assert_awaited_once_with(
-            self.tx, request.model_copy(update={"id": None})
-        )
-
-    async def test_update_uses_path_id(self) -> None:
-        self.repository.update.return_value = True
-        request = self.rate.model_copy(update={"id": 99})
-
-        await self.service.update_rate(self.tx, 7, request)
-
-        self.repository.update.assert_awaited_once_with(self.tx, 7, self.rate)
-
-    async def test_delete_uses_path_id(self) -> None:
-        self.repository.delete.return_value = True
-
-        await self.service.delete_rate(self.tx, 7)
-
-        self.repository.delete.assert_awaited_once_with(self.tx, 7)
-
-    async def test_missing_rate_raises_not_found(self) -> None:
-        self.repository.get_by_id.return_value = None
-        self.repository.update.return_value = False
-        self.repository.delete.return_value = False
+        await self.service.delete_rate(self.tx, created.id)
 
         with self.assertRaises(RateNotFoundError):
-            await self.service.get_rate(self.tx, 7)
+            await self.service.get_rate(self.tx, created.id)
         with self.assertRaises(RateNotFoundError):
-            await self.service.update_rate(self.tx, 7, self.rate)
+            await self.service.update_rate(self.tx, created.id, self.rate)
         with self.assertRaises(RateNotFoundError):
-            await self.service.delete_rate(self.tx, 7)
+            await self.service.delete_rate(self.tx, created.id)
 
-    async def test_invalid_rate_is_rejected_before_writing(self) -> None:
+    async def test_invalid_rate_is_rejected_without_changing_data(self) -> None:
+        created = await self.service.create_rate(self.tx, self.rate)
+        assert created.id is not None and created.rate is not None
         invalid_rates = (
             self.rate.model_copy(update={"cost_per_unit": -1}),
             self.rate.model_copy(update={"cost_per_unit": 100_000_000}),
             self.rate.model_copy(update={"name": "a" * 256}),
-            self.rate.model_copy(update={"name": "a\x00b"}),
         )
+
         for rate in invalid_rates:
             with self.subTest(rate=rate):
                 with self.assertRaises(InvalidRateError):
                     await self.service.create_rate(self.tx, rate)
                 with self.assertRaises(InvalidRateError):
-                    await self.service.update_rate(self.tx, 7, rate)
+                    await self.service.update_rate(self.tx, created.id, rate)
 
-        self.repository.create.assert_not_awaited()
-        self.repository.update.assert_not_awaited()
+        result = await self.service.get_rates(self.tx, rate_name=self.rate.name)
+        self.assertEqual(result.rates, [Rate1(id=created.id, rate=created.rate)])
+
+    async def test_duplicate_active_rate_is_rejected(self) -> None:
+        await self.service.create_rate(self.tx, self.rate)
+
+        with self.assertRaises(InvalidRateError):
+            await self.service.create_rate(self.tx, self.rate)

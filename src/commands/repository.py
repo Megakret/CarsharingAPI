@@ -35,6 +35,12 @@ class CommandsRepository(ABC):
     """Интерфейс доступа к командам автомобилей."""
 
     @abstractmethod
+    async def supersede_pending(
+        self, tx: AsyncConnection, car_id: int, changed_at: datetime
+    ) -> None:
+        """Отменить ожидающие команды перед отправкой нового состояния замка."""
+
+    @abstractmethod
     async def get_latest_pending(
         self, tx: AsyncConnection, car_id: int
     ) -> CarCommand | None:

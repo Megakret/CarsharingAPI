@@ -15,6 +15,18 @@ def _enum_value(value: object) -> str:
 
 
 class PostgresCommandsRepository(CommandsRepository):
+    async def supersede_pending(
+        self, tx: AsyncConnection, car_id: int, changed_at: datetime
+    ) -> None:
+        await tx.execute(
+            update(vehicle_commands)
+            .where(
+                vehicle_commands.c.vehicle_id == car_id,
+                vehicle_commands.c.status == CommandStatus.pending.value,
+            )
+            .values(status=CommandStatus.failed.value, acknowledged_at=changed_at)
+        )
+
     async def get_latest_pending(
         self, tx: AsyncConnection, car_id: int
     ) -> CarCommand | None:

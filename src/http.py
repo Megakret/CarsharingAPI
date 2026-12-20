@@ -6,7 +6,6 @@ from fastapi import Depends, HTTPException, Path, Query, Request, Response, stat
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from pydantic import BeforeValidator, Field
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection
 from starlette.types import Message, Receive, Scope, Send
@@ -79,13 +78,12 @@ async def get_transaction() -> AsyncIterator[AsyncConnection]:
 Transaction = Annotated[AsyncConnection, Depends(get_transaction, scope="function")]
 
 
-def _parse_integer_path_id(value: str) -> int:
+def parse_integer_path_id(value: str) -> int:
     if not value.isascii() or not value.isdecimal():
         raise ValueError("Идентификатор должен состоять из цифр")
     return int(value)
 
 
-PositivePathId = Annotated[int, Field(gt=0), BeforeValidator(_parse_integer_path_id)]
 CarId = Annotated[int, Path(gt=0, description="Идентификатор автомобиля")]
 Limit = Annotated[int, Query(ge=1, le=1000)]
 Offset = Annotated[int, Query(ge=0)]

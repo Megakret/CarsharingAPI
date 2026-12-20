@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from pydantic import BeforeValidator
 
 from src.auth import AuthUser, require_role
 from src.generated.schemas import (
@@ -15,8 +16,8 @@ from src.http import (
     ERROR_RESPONSES,
     NOT_FOUND_RESPONSES,
     ErrorResponseRoute,
-    PositivePathId,
     Transaction,
+    parse_integer_path_id,
 )
 from src.rates.postgres_repository import PostgresRatesRepository
 from src.rates.repository import InvalidRateError, RatesRepository
@@ -37,7 +38,11 @@ def get_rates_service(
 
 
 Service = Annotated[RatesService, Depends(get_rates_service)]
-RateId = Annotated[PositivePathId, Path(description="Идентификатор тарифа")]
+RateId = Annotated[
+    int,
+    Path(gt=0, le=2**31 - 1, description="Идентификатор тарифа"),
+    BeforeValidator(parse_integer_path_id),
+]
 Admin = Annotated[AuthUser, Depends(require_role(UserRole.admin))]
 
 

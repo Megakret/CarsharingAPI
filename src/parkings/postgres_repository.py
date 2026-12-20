@@ -8,9 +8,6 @@ from src.generated.schemas import BoundingBox, Coordinates, Parking
 from src.parkings.repository import ParkingsRepository
 from src.tables.tables import parking_lots
 
-_PARKING_IDS = range(1, 2**63)
-
-
 class PostgresParkingsRepository(ParkingsRepository):
     async def get_nearby(
         self,
@@ -58,8 +55,6 @@ class PostgresParkingsRepository(ParkingsRepository):
         return [_to_parking(row) for row in rows]
 
     async def get_by_id(self, tx: AsyncConnection, parking_id: int) -> Parking | None:
-        if parking_id not in _PARKING_IDS:
-            return None
         statement = select(parking_lots).where(parking_lots.c.id == parking_id)
         row = (await tx.execute(statement)).mappings().one_or_none()
         return _to_parking(row) if row is not None else None
@@ -76,8 +71,6 @@ class PostgresParkingsRepository(ParkingsRepository):
     async def update(
         self, tx: AsyncConnection, parking_id: int, parking: Parking
     ) -> bool:
-        if parking_id not in _PARKING_IDS:
-            return False
         statement = (
             update(parking_lots)
             .where(parking_lots.c.id == parking_id)
@@ -88,8 +81,6 @@ class PostgresParkingsRepository(ParkingsRepository):
         return result.scalar_one_or_none() is not None
 
     async def delete(self, tx: AsyncConnection, parking_id: int) -> bool:
-        if parking_id not in _PARKING_IDS:
-            return False
         statement = (
             delete(parking_lots)
             .where(parking_lots.c.id == parking_id)

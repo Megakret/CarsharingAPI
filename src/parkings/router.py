@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from pydantic import BeforeValidator
 
 from src.auth import AuthUser, require_role
 from src.generated.schemas import (
@@ -17,8 +18,8 @@ from src.http import (
     ErrorResponseRoute,
     Limit,
     Offset,
-    PositivePathId,
     Transaction,
+    parse_integer_path_id,
 )
 from src.parkings.postgres_repository import PostgresParkingsRepository
 from src.parkings.repository import ParkingsRepository
@@ -43,7 +44,11 @@ def get_service(
 
 
 Service = Annotated[ParkingsService, Depends(get_service)]
-ParkingId = Annotated[PositivePathId, Path(description="Идентификатор парковки")]
+ParkingId = Annotated[
+    int,
+    Path(gt=0, le=2**63 - 1, description="Идентификатор парковки"),
+    BeforeValidator(parse_integer_path_id),
+]
 Admin = Annotated[AuthUser, Depends(require_role(UserRole.admin))]
 
 

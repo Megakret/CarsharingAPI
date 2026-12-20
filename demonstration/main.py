@@ -237,7 +237,7 @@ class CarDemoApp(tk.Tk):
 
     # ------------------------------------------------------------ движение --
     def _move(self, dlat: float, dlon: float) -> None:
-        if not self.connected:
+        if not self.connected or not self.unlocked:
             return
         lat_rad = math.radians(self.car_lat)
         distance_km = math.hypot(

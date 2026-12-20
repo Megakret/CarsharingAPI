@@ -231,6 +231,7 @@ vehicles = Table(
     Column("id", Integer, primary_key=True),
     Column("registration_number", String(9), nullable=False, unique=True),
     Column("require_repair", Boolean, nullable=False, server_default=false()),
+    Column("deleted_at", DateTime(timezone=True), nullable=True),
     Column(
         "model_id",
         Integer,

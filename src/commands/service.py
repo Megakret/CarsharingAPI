@@ -35,6 +35,8 @@ class CommandsService:
         record = await self._repository.get_by_id(tx, command_id)
         if record is None or record.vehicle_id != car_id:
             raise CommandNotFoundError(command_id)
+        if await self._cars_repository.get_for_update(tx, car_id) is None:
+            raise CommandNotFoundError(command_id)
         if record.status != CommandStatus.pending:
             # Идемпотентность: повторный ack уже завершённой команды — no-op.
             return
@@ -49,6 +51,8 @@ class CommandsService:
         created_at: datetime,
         expires_at: datetime | None = None,
     ) -> int:
+        if await self._cars_repository.get_for_update(tx, vehicle_id) is None:
+            raise CarNotFoundError("Автомобиль не найден")
         return await self._repository.create_command(
             tx,
             vehicle_id=vehicle_id,

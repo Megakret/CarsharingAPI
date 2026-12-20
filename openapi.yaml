@@ -427,6 +427,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /cars:
+    post:
+      summary: Добавить автомобиль
+      operationId: create_car
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarWriteRequest'
+      responses:
+        '201':
+          description: Автомобиль добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarPostResponse'
+        '401':
+          $ref: '#/components/responses/CarAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CarAdminForbidden'
+        '409':
+          $ref: '#/components/responses/CarRegistrationConflict'
+        '422':
+          $ref: '#/components/responses/CarWriteValidationError'
+        '500':
+          $ref: '#/components/responses/CarServerError'
   /cars/nearby:
     post:
       summary: Пользователь получает список ближайших автомобиля
@@ -527,6 +556,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: Изменить автомобиль
+      description: >-
+        Заменяет госномер и модель автомобиля. При смене типа двигателя
+        сбрасывает сохранённые показания, несовместимые с новой моделью.
+      operationId: update_car
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CarId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarWriteRequest'
+      responses:
+        '204':
+          description: Автомобиль изменён
+        '401':
+          $ref: '#/components/responses/CarAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CarAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CarNotFound'
+        '409':
+          $ref: '#/components/responses/CarRegistrationConflict'
+        '422':
+          $ref: '#/components/responses/CarWriteValidationError'
+        '500':
+          $ref: '#/components/responses/CarServerError'
+    delete:
+      summary: Удалить автомобиль из автопарка
+      description: >-
+        Убирает автомобиль из автопарка с сохранением истории поездок.
+        Автомобиль на ТО или с незавершённой арендой удалить нельзя.
+        Госномер остаётся закреплён за автомобилем после удаления.
+      operationId: delete_car
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CarId'
+      responses:
+        '204':
+          description: Автомобиль удалён из автопарка
+        '401':
+          $ref: '#/components/responses/CarAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CarAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CarNotFound'
+        '409':
+          description: Автомобиль находится на ТО или в аренде
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/CarWriteValidationError'
+        '500':
+          $ref: '#/components/responses/CarServerError'
   #TODO: Разобраться, как работает ЮКасса, чтобы понять, что возвращать здесь
   /cars/{car_id}/rents/start:
     post:
@@ -1677,6 +1767,52 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 security: []
 components:
+  parameters:
+    CarId:
+      name: car_id
+      in: path
+      required: true
+      description: Идентификатор автомобиля
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    CarAdminUnauthorized:
+      description: Пользователь не авторизован
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarAdminForbidden:
+      description: Требуется роль администратора
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarNotFound:
+      description: Автомобиль не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarRegistrationConflict:
+      description: Автомобиль с таким госномером уже существует
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarWriteValidationError:
+      description: Ошибка валидации запроса или неизвестная модель
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarServerError:
+      description: Ошибка сервера
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   links: {}
   callbacks: {}
   securitySchemes:
@@ -1951,6 +2087,31 @@ components:
         require_repair:
           type: boolean
           description: Ручной признак необходимости экстренного ремонта
+    CarWriteRequest:
+      type: object
+      additionalProperties: false
+      required: [model_id, registration_number]
+      properties:
+        model_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: Идентификатор существующей модели
+        registration_number:
+          type: string
+          minLength: 1
+          maxLength: 9
+          pattern: '^\S+$'
+          description: Госномер автомобиля
+    CarPostResponse:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          description: Идентификатор созданного автомобиля
     RentHistoryCar:
       type: object
       required: [id, brand, model_name]

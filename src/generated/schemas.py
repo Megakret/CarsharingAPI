@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 class UserLoginRequest(BaseModel):
@@ -156,6 +156,21 @@ class Car(BaseModel):
     require_repair: bool = Field(
         ..., description='Ручной признак необходимости экстренного ремонта'
     )
+
+
+class CarWriteRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    model_id: int = Field(
+        ..., ge=1, le=2147483647, description='Идентификатор существующей модели'
+    )
+    registration_number: str = Field(
+        ..., min_length=1, max_length=9, pattern=r'^\S+$', description='Госномер автомобиля'
+    )
+
+
+class CarPostResponse(BaseModel):
+    id: int = Field(..., ge=1, description='Идентификатор созданного автомобиля')
 
 
 class RentHistoryCar(BaseModel):

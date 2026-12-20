@@ -1,17 +1,16 @@
+from decimal import Decimal
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import case, exists, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import Select
 from sqlalchemy.sql.selectable import Exists, ScalarSelect
 
 from src.cars.repository import (
     CarsRepository,
-    InvalidCarDataError,
     VehicleSnapshot,
 )
 from src.generated.schemas import (
@@ -19,10 +18,12 @@ from src.generated.schemas import (
     Car,
     CarModel,
     CarState,
+    CarWriteRequest,
     Coordinates,
     State,
 )
 from src.tables.tables import (
+    EnergyType,
     models,
     rent_sessions,
     vehicles,
@@ -53,14 +54,18 @@ def _active_rent() -> Exists:
     )
 
 
-def _car_query() -> Select[Any]:
-    return select(
-        vehicles.c.id,
-        models.c.base_price.label("start_cost"),
-        models.c.brand,
-        models.c.name.label("model_name"),
-        vehicles.c.require_repair,
-    ).join(models, models.c.id == vehicles.c.model_id)
+def _car_query() -> Select[int, Decimal, str, str, bool]:
+    return (
+        select(
+            vehicles.c.id,
+            models.c.base_price.label("start_cost"),
+            models.c.brand,
+            models.c.name.label("model_name"),
+            vehicles.c.require_repair,
+        )
+        .join(models, models.c.id == vehicles.c.model_id)
+        .where(vehicles.c.deleted_at.is_(None))
+    )
 
 
 def _car(row: RowMapping) -> Car:
@@ -74,6 +79,56 @@ def _car(row: RowMapping) -> Car:
 
 
 class PostgresCarsRepository(CarsRepository):
+    async def create(self, tx: AsyncConnection, car: CarWriteRequest) -> int:
+        statement = (
+            insert(vehicles)
+            .values(model_id=car.model_id, registration_number=car.registration_number)
+            .returning(vehicles.c.id)
+        )
+        result = await tx.execute(statement)
+        return result.scalar_one()
+
+    async def update(
+        self, tx: AsyncConnection, car_id: int, car: CarWriteRequest
+    ) -> bool:
+        statement = (
+            update(vehicles)
+            .where(vehicles.c.id == car_id, vehicles.c.deleted_at.is_(None))
+            .values(model_id=car.model_id, registration_number=car.registration_number)
+            .returning(vehicles.c.id)
+        )
+        result = await tx.execute(statement)
+        if result.scalar_one_or_none() is None:
+            return False
+
+        # При смене модели сбрасываем только показания, несовместимые с новым двигателем.
+        is_electric = models.c.energy_type == EnergyType.electric
+        is_fuel = models.c.energy_type == EnergyType.fuel
+        await tx.execute(
+            update(vehicle_states)
+            .where(
+                vehicle_states.c.vehicle_id == car_id,
+                vehicles.c.id == vehicle_states.c.vehicle_id,
+                models.c.id == vehicles.c.model_id,
+                or_(
+                    is_electric & vehicle_states.c.fuel_level.is_not(None),
+                    is_fuel & vehicle_states.c.battery_level.is_not(None),
+                ),
+            )
+            .values(
+                fuel_level=case((is_electric, None), else_=vehicle_states.c.fuel_level),
+                battery_level=case((is_fuel, None), else_=vehicle_states.c.battery_level),
+            )
+        )
+        return True
+
+    async def archive(self, tx: AsyncConnection, car_id: int) -> None:
+        await tx.execute(
+            update(vehicles)
+            .where(vehicles.c.id == car_id)
+            .values(deleted_at=func.statement_timestamp())
+        )
+
     async def get_by_id(self, tx: AsyncConnection, car_id: int) -> Car | None:
         result = await tx.execute(_car_query().where(vehicles.c.id == car_id))
         row = result.mappings().one_or_none()
@@ -141,7 +196,7 @@ class PostgresCarsRepository(CarsRepository):
     ) -> VehicleSnapshot | None:
         locked_id = await tx.execute(
             select(vehicles.c.id)
-            .where(vehicles.c.id == car_id)
+            .where(vehicles.c.id == car_id, vehicles.c.deleted_at.is_(None))
             .with_for_update()
         )
         if locked_id.scalar_one_or_none() is None:
@@ -188,18 +243,13 @@ class PostgresCarsRepository(CarsRepository):
         if "battery_level" in state.model_fields_set:
             values["battery_level"] = state.battery_level
         statement = pg_insert(vehicle_states).values(**values)
-        try:
-            await tx.execute(
-                statement.on_conflict_do_update(
-                    index_elements=[vehicle_states.c.vehicle_id],
-                    set_={
-                        name: statement.excluded[name]
-                        for name in values
-                        if name != "vehicle_id"
-                    },
-                )
+        await tx.execute(
+            statement.on_conflict_do_update(
+                index_elements=[vehicle_states.c.vehicle_id],
+                set_={
+                    name: statement.excluded[name]
+                    for name in values
+                    if name != "vehicle_id"
+                },
             )
-        except DBAPIError as exc:
-            if getattr(exc.orig, "sqlstate", None) == "P0001":
-                raise InvalidCarDataError(str(exc.orig).splitlines()[0]) from exc
-            raise
+        )

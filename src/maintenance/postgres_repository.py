@@ -90,6 +90,7 @@ class PostgresMaintenanceRepository(MaintenanceRepository):
             )
             .outerjoin(vehicle_states, vehicle_states.c.vehicle_id == vehicles.c.id)
             .where(
+                vehicles.c.deleted_at.is_(None),
                 or_(
                     maintenance_needed,
                     vehicle_states.c.fuel_level <= fuel_threshold,

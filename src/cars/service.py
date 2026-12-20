@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.cars.repository import (
+    CarConflictError,
     CarNotFoundError,
     CarsRepository,
     InvalidCarDataError,
@@ -8,8 +9,11 @@ from src.cars.repository import (
 from src.generated.schemas import (
     BoundingBox,
     Car,
+    CarPostResponse,
     CarState,
+    CarWriteRequest,
     NearbyCarsResponse,
+    State,
 )
 from src.maintenance.service import MaintenanceService
 
@@ -20,6 +24,25 @@ class CarsService:
     ) -> None:
         self._repository = repository
         self._maintenance = maintenance
+
+    async def create_car(self, tx: AsyncConnection, car: CarWriteRequest) -> CarPostResponse:
+        return CarPostResponse(id=await self._repository.create(tx, car))
+
+    async def update_car(
+        self, tx: AsyncConnection, car_id: int, car: CarWriteRequest
+    ) -> None:
+        if not await self._repository.update(tx, car_id, car):
+            raise CarNotFoundError("Автомобиль не найден")
+
+    async def delete_car(self, tx: AsyncConnection, car_id: int) -> None:
+        vehicle = await self._repository.get_for_update(tx, car_id)
+        if vehicle is None:
+            raise CarNotFoundError("Автомобиль не найден")
+        if vehicle.is_rented:
+            raise CarConflictError("Арендованный автомобиль нельзя удалить")
+        if vehicle.status is State.on_maintenance:
+            raise CarConflictError("Автомобиль на ТО нельзя удалить")
+        await self._repository.archive(tx, car_id)
 
     async def get_car(self, tx: AsyncConnection, car_id: int) -> Car:
         car = await self._repository.get_by_id(tx, car_id)

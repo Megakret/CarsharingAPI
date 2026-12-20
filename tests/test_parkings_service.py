@@ -6,7 +6,22 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from src.config.config import SETTINGS
 from src.generated.schemas import BoundingBox, Coordinates, Parking, Parking1
 from src.parkings.postgres_repository import PostgresParkingsRepository
-from src.parkings.service import ParkingNotFoundError, ParkingsService
+from src.parkings.service import (
+    InvalidParkingDataError,
+    ParkingNotFoundError,
+    ParkingsService,
+)
+
+
+def _square(
+    latitude: float, longitude: float, delta: float = 0.001
+) -> list[Coordinates]:
+    return [
+        Coordinates(latitude=latitude - delta, longitude=longitude - delta),
+        Coordinates(latitude=latitude - delta, longitude=longitude + delta),
+        Coordinates(latitude=latitude + delta, longitude=longitude + delta),
+        Coordinates(latitude=latitude + delta, longitude=longitude - delta),
+    ]
 
 
 class ParkingsServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -21,32 +36,81 @@ class ParkingsServiceTests(unittest.IsolatedAsyncioTestCase):
         self.parking = Parking(
             name=f"Parking {uuid4().hex}",
             address="Тестовая улица, 4",
-            location=Coordinates(latitude=55, longitude=37),
+            boundary=_square(55, 37),
         )
 
     async def test_create_and_get_parking(self) -> None:
         created = await self.service.create_parking(self.tx, self.parking)
         assert created.id is not None
+        assert created.parking is not None
 
         persisted = await self.service.get_parking(self.tx, created.id)
 
-        self.assertEqual(persisted, self.parking.model_copy(update={"id": created.id}))
+        assert persisted.location is not None
+        self.assertEqual(persisted.id, created.id)
+        self.assertEqual(persisted.name, self.parking.name)
+        self.assertEqual(persisted.address, self.parking.address)
+        self.assertEqual(persisted.boundary, self.parking.boundary)
+        self.assertAlmostEqual(persisted.location.latitude, 55, places=6)
+        self.assertAlmostEqual(persisted.location.longitude, 37, places=6)
         self.assertEqual(created.parking, persisted)
 
-    async def test_update_changes_parking_location_and_clears_address(self) -> None:
+    async def test_boundary_ring_is_closed_by_server(self) -> None:
+        triangle = [
+            Coordinates(latitude=55, longitude=37),
+            Coordinates(latitude=55, longitude=38),
+            Coordinates(latitude=56, longitude=37),
+        ]
+        created = await self.service.create_parking(
+            self.tx, self.parking.model_copy(update={"boundary": triangle})
+        )
+        assert created.id is not None
+
+        persisted = await self.service.get_parking(self.tx, created.id)
+
+        assert persisted.location is not None
+        self.assertEqual(persisted.boundary, triangle)
+        self.assertAlmostEqual(persisted.location.latitude, 55 + 1 / 3, places=6)
+        self.assertAlmostEqual(persisted.location.longitude, 37 + 1 / 3, places=6)
+
+    async def test_invalid_boundary_is_rejected(self) -> None:
+        bowtie = [
+            Coordinates(latitude=55, longitude=37),
+            Coordinates(latitude=56, longitude=38),
+            Coordinates(latitude=55, longitude=38),
+            Coordinates(latitude=56, longitude=37),
+        ]
+        with self.assertRaises(InvalidParkingDataError):
+            await self.service.create_parking(
+                self.tx, self.parking.model_copy(update={"boundary": bowtie})
+            )
+        with self.assertRaises(InvalidParkingDataError):
+            await self.service.create_parking(
+                self.tx, self.parking.model_copy(update={"boundary": None})
+            )
+
+    async def test_update_changes_parking_boundary_and_clears_address(self) -> None:
         created = await self.service.create_parking(self.tx, self.parking)
         assert created.id is not None
+        new_boundary = _square(56, 38)
         updated = self.parking.model_copy(
             update={
                 "id": created.id,
                 "address": None,
-                "location": Coordinates(latitude=56, longitude=38),
+                "boundary": new_boundary,
             }
         )
 
         await self.service.update_parking(self.tx, created.id, updated)
 
-        self.assertEqual(await self.service.get_parking(self.tx, created.id), updated)
+        persisted = await self.service.get_parking(self.tx, created.id)
+        assert persisted.location is not None
+        self.assertEqual(persisted.id, created.id)
+        self.assertEqual(persisted.name, updated.name)
+        self.assertIsNone(persisted.address)
+        self.assertEqual(persisted.boundary, new_boundary)
+        self.assertAlmostEqual(persisted.location.latitude, 56, places=6)
+        self.assertAlmostEqual(persisted.location.longitude, 38, places=6)
 
     async def test_delete_removes_parking(self) -> None:
         created = await self.service.create_parking(self.tx, self.parking)
@@ -70,7 +134,7 @@ class ParkingsServiceTests(unittest.IsolatedAsyncioTestCase):
             self.parking.model_copy(
                 update={
                     "name": f"{self.parking.name} край",
-                    "location": Coordinates(latitude=56, longitude=37),
+                    "boundary": _square(56, 37),
                 }
             ),
         )
@@ -78,7 +142,10 @@ class ParkingsServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.service.create_parking(
             self.tx,
             self.parking.model_copy(
-                update={"location": Coordinates(latitude=57, longitude=37)}
+                update={
+                    "name": uuid4().hex,
+                    "boundary": _square(57, 37),
+                }
             ),
         )
         await self.service.create_parking(

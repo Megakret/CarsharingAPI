@@ -59,6 +59,7 @@ class ParkingsService:
         self, tx: AsyncConnection, parking: Parking
     ) -> ParkingPostResponse:
         _validate_parking(parking)
+        await self._validate_boundary(tx, parking)
         created = await self._repository.create(tx, parking)
         return ParkingPostResponse(id=created.id, parking=created)
 
@@ -66,12 +67,27 @@ class ParkingsService:
         self, tx: AsyncConnection, parking_id: int, parking: Parking
     ) -> None:
         _validate_parking(parking)
+        await self._validate_boundary(tx, parking)
         if not await self._repository.update(tx, parking_id, parking):
             raise ParkingNotFoundError("Парковка не найдена")
 
     async def delete_parking(self, tx: AsyncConnection, parking_id: int) -> None:
         if not await self._repository.delete(tx, parking_id):
             raise ParkingNotFoundError("Парковка не найдена")
+
+    async def _validate_boundary(
+        self, tx: AsyncConnection, parking: Parking
+    ) -> None:
+        if parking.boundary is None:
+            raise InvalidParkingDataError("Граница парковки обязательна")
+        if len(parking.boundary) < 3:
+            raise InvalidParkingDataError(
+                "Граница парковки должна содержать не менее 3 точек"
+            )
+        if not await self._repository.is_boundary_valid(tx, parking.boundary):
+            raise InvalidParkingDataError(
+                "Граница парковки должна образовывать корректный многоугольник"
+            )
 
 
 def _validate_parking(parking: Parking) -> None:

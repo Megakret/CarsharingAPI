@@ -284,19 +284,26 @@ FROM generate_series(1, 50) AS gs;
 -- ---------------------------------------------------------------------------
 -- Парковки (15)
 -- ---------------------------------------------------------------------------
-INSERT INTO parking_lots (id, name, address, location)
+INSERT INTO parking_lots (id, name, address, location, boundary)
 SELECT
-    gs,
-    'Парковка №' || gs,
-    CASE WHEN gs = 15 THEN NULL ELSE 'г. Москва, ул. Примерная, д. ' || gs END,
-    ST_SetSRID(
-        ST_MakePoint(
-            37.5 + (gs % 15) * 0.01,
-            55.6 + (gs % 15) * 0.01
-        ),
+    p.gs,
+    'Парковка №' || p.gs,
+    CASE WHEN p.gs = 15 THEN NULL ELSE 'г. Москва, ул. Примерная, д. ' || p.gs END,
+    ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326)::geography,
+    ST_MakeEnvelope(
+        p.lon - 0.0005,
+        p.lat - 0.0005,
+        p.lon + 0.0005,
+        p.lat + 0.0005,
         4326
     )::geography
-FROM generate_series(1, 15) AS gs;
+FROM (
+    SELECT
+        gs,
+        (55.6 + (gs % 15) * 0.01)::double precision AS lat,
+        (37.5 + (gs % 15) * 0.01)::double precision AS lon
+    FROM generate_series(1, 15) AS gs
+) AS p;
 
 -- ---------------------------------------------------------------------------
 -- API-ключи (5): для датчиков и службы ТО

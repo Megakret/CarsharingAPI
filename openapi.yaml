@@ -2339,7 +2339,7 @@ components:
       type: object
       required:
         - name
-        - location
+        - boundary
       properties:
         id:
           type: integer
@@ -2355,6 +2355,16 @@ components:
           description: Адрес парковки
         location:
           $ref: '#/components/schemas/Coordinates'
+        boundary:
+          type: array
+          nullable: true
+          minItems: 3
+          items:
+            $ref: '#/components/schemas/Coordinates'
+          description: >-
+            Углы границы парковки (многоугольник); сервер замыкает контур.
+            Координаты location вычисляются как центроид границы.
+            NULL у старых парковок без границ.
     NearbyParkingsResponse:
       type: object
       required:

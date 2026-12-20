@@ -30,7 +30,7 @@ from sqlalchemy import (
     false,
 )
 
-from src.tables.geo import POINT_GEOGRAPHY
+from src.tables.geo import POINT_GEOGRAPHY, POLYGON_GEOGRAPHY
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -329,8 +329,10 @@ parking_lots = Table(
     Column("id", BigInteger, primary_key=True),
     Column("name", String(255), nullable=False),
     Column("address", Text, nullable=True),
-    # Координаты парковки в PostGIS geography (WGS84).
+    # Координаты парковки в PostGIS geography (WGS84); центроид boundary.
     Column("location", POINT_GEOGRAPHY, nullable=False),
+    # Границы парковки; NULL у старых парковок, которые не участвуют в проверке.
+    Column("boundary", POLYGON_GEOGRAPHY, nullable=True),
 )
 
 api_key_id_seq = Sequence("api_key_id_seq", metadata=metadata)

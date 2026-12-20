@@ -41,6 +41,7 @@ class Geometry(UserDefinedType[Any]):
 
 
 POINT_GEOGRAPHY = Geography("Point")
+POLYGON_GEOGRAPHY = Geography("Polygon")
 
 
 def geopoint(
@@ -73,3 +74,26 @@ def envelope(
     return func.ST_MakeEnvelope(
         min_longitude, min_latitude, max_longitude, max_latitude, 4326
     ).cast(Geography())
+
+
+def polygon_geometry(points: list[tuple[float, float]]) -> ColumnElement[Any]:
+    """Построить PostGIS geometry-полигон из углов (latitude, longitude).
+
+    Контур замыкается автоматически: если последняя точка не совпадает с первой,
+    она добавляется в конец кольца.
+    """
+    ring = [(longitude, latitude) for latitude, longitude in points]
+    if ring[0] != ring[-1]:
+        ring.append(ring[0])
+    wkt = "POLYGON((" + ", ".join(f"{lon} {lat}" for lon, lat in ring) + "))"
+    return func.ST_SetSRID(func.ST_GeomFromText(wkt), 4326)
+
+
+def geopolygon(points: list[tuple[float, float]]) -> ColumnElement[Any]:
+    """Построить geography-полигон из углов (latitude, longitude)."""
+    return polygon_geometry(points).cast(Geography())
+
+
+def centroid(polygon: ColumnElement[Any]) -> ColumnElement[Any]:
+    """Центроид geography-полигона как geography-точка."""
+    return func.ST_Centroid(polygon.cast(Geometry())).cast(Geography())

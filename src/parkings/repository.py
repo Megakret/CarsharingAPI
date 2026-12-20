@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from src.generated.schemas import BoundingBox, Parking
+from src.generated.schemas import BoundingBox, Coordinates, Parking
 
 
 class ParkingsRepository(ABC):
@@ -21,6 +21,12 @@ class ParkingsRepository(ABC):
     @abstractmethod
     async def get_by_id(self, tx: AsyncConnection, parking_id: int) -> Parking | None:
         """Вернуть парковку по идентификатору."""
+
+    @abstractmethod
+    async def is_boundary_valid(
+        self, tx: AsyncConnection, boundary: list[Coordinates]
+    ) -> bool:
+        """Проверить, что углы образуют корректный многоугольник (ST_IsValid)."""
 
     @abstractmethod
     async def create(self, tx: AsyncConnection, parking: Parking) -> Parking:

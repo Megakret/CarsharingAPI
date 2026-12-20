@@ -12,6 +12,12 @@ class MaintenanceConflictError(Exception):
 
 class MaintenanceRepository(ABC):
     @abstractmethod
+    async def is_due(
+        self, tx: AsyncConnection, car_id: int, *, due_before: datetime
+    ) -> bool:
+        ...
+
+    @abstractmethod
     async def save_status(
         self,
         tx: AsyncConnection,

@@ -1,8 +1,9 @@
 from datetime import datetime
 
-from sqlalchemy import case, func, insert, or_, select, update
+from sqlalchemy import case, exists, func, insert, or_, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.sql.elements import ColumnElement
 
 from src.cars.postgres_repository import car_from_row, has_active_rent, select_cars
 from src.generated.schemas import Car1, Reason, State
@@ -13,7 +14,36 @@ from src.maintenance.repository import (
 from src.tables.tables import models, vehicles, vehicle_states, vehicle_status_history
 
 
+def _maintenance_due(due_before: datetime) -> ColumnElement[bool]:
+    last_completed = (
+        select(func.max(vehicle_status_history.c.active_to))
+        .where(
+            vehicle_status_history.c.vehicle_id == vehicles.c.id,
+            vehicle_status_history.c.status == State.on_maintenance.value,
+            vehicle_status_history.c.active_to.is_not(None),
+            vehicle_status_history.c.active_to <= func.statement_timestamp(),
+        )
+        .correlate(vehicles)
+        .scalar_subquery()
+    )
+    first_seen = (
+        select(func.min(vehicle_status_history.c.active_from))
+        .where(vehicle_status_history.c.vehicle_id == vehicles.c.id)
+        .correlate(vehicles)
+        .scalar_subquery()
+    )
+    return func.coalesce(last_completed, first_seen) <= due_before
+
+
 class PostgresMaintenanceRepository(MaintenanceRepository):
+    async def is_due(
+        self, tx: AsyncConnection, car_id: int, *, due_before: datetime
+    ) -> bool:
+        result = await tx.execute(
+            select(exists().where(vehicles.c.id == car_id, _maintenance_due(due_before)))
+        )
+        return bool(result.scalar_one())
+
     async def save_status(
         self,
         tx: AsyncConnection,
@@ -61,27 +91,10 @@ class PostgresMaintenanceRepository(MaintenanceRepository):
         reason: Reason | None,
         limit: int,
         offset: int,
-    ) -> list[Car1]:
-        last_completed = (
-            select(func.max(vehicle_status_history.c.active_to))
-            .where(
-                vehicle_status_history.c.vehicle_id == vehicles.c.id,
-                vehicle_status_history.c.status == State.on_maintenance.value,
-                vehicle_status_history.c.active_to.is_not(None),
-                vehicle_status_history.c.active_to <= func.statement_timestamp(),
-            )
-            .correlate(vehicles)
-            .scalar_subquery()
-        )
-        first_seen = (
-            select(func.min(vehicle_status_history.c.active_from))
-            .where(vehicle_status_history.c.vehicle_id == vehicles.c.id)
-            .correlate(vehicles)
-            .scalar_subquery()
-        )
+    ) -> list[MaintenanceCandidate]:
         maintenance_needed = or_(
             vehicles.c.require_repair.is_(True),
-            func.coalesce(last_completed, first_seen) <= due_before,
+            _maintenance_due(due_before),
         )
         maintenance_reason = case(
             (maintenance_needed, Reason.maintenance.value),

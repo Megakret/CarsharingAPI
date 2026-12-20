@@ -1,22 +1,35 @@
 -- ============================================================================
 -- Тестовое наполнение базы данных Carsharing API.
 --
--- Суммарно создаёт 1200 записей (не менее 1000) в операционных таблицах:
+-- Суммарно создаёт 1215 записей (не менее 1000) в операционных таблицах:
 --   technical_classes         10
 --   models                    30
 --   rates                     10
 --   users                    150  (1 админ + 149 пользователей)
 --   passports                150
 --   driver_licenses          150  (статусы смещены — есть смешанные)
---   vehicles                 100
---   vehicle_states           100
---   vehicle_passports        100
---   vehicle_status_history   300  (по 3 периода истории на автомобиль)
+--   vehicles                 103  (100 обычных + 3 демо)
+--   vehicle_states           103
+--   vehicle_passports        103
+--   vehicle_status_history   303  (100 × 3 периода + 3 демо)
 --   rent_sessions             60  (10 активных + 50 завершённых)
 --   parking_lots              15
---   api_keys                   5
+--   api_keys                   8  (5 обычных + 3 демо)
 --   vehicle_commands          20
---   ИТОГО                  1200
+--   ИТОГО                  1215
+--
+-- Демо-машины, готовые к аренде (available, не требуют ремонта, не арендованы)
+-- и ключи датчиков для них (роль sensor, без срока действия):
+--
+--   ID автомобиля   Ключ датчика (X-Api-Key)
+--   -------------   ------------------------
+--   101             demo-sensor-101
+--   102             demo-sensor-102
+--   103             demo-sensor-103
+--
+-- Логины: admin@example.com / admin, user@example.com / password.
+-- У обоих нет незавершённых аренд и проверены документы, поэтому оба могут
+-- начать аренду через API.
 --
 -- Скрипт идемпотентен: сначала очищает таблицы (TRUNCATE ... RESTART
 -- IDENTITY CASCADE), в конце поднимает identity-последовательности до max(id).
@@ -160,6 +173,22 @@ SELECT
     CASE WHEN (gs + 1) % 3 IN (0, 2) THEN now() - (gs || ' days')::interval ELSE NULL END
 FROM generate_series(1, 150) AS gs;
 
+-- Демо-пользователи (admin@example.com id=1, user@example.com id=2) должны иметь
+-- проверенные документы, чтобы могли начать аренду через ручку /cars/{id}/rents/start.
+UPDATE passports
+SET series = lpad(user_id::text, 4, '0'),
+    number = lpad(user_id::text, 6, '0'),
+    status = 'approved',
+    confirmed_at = now()
+WHERE user_id IN (1, 2);
+
+UPDATE driver_licenses
+SET series = lpad(user_id::text, 4, '0'),
+    number = lpad(user_id::text, 6, '0'),
+    status = 'approved',
+    confirmed_at = now()
+WHERE user_id IN (1, 2);
+
 -- ---------------------------------------------------------------------------
 -- Автомобили (100)
 -- ---------------------------------------------------------------------------
@@ -220,7 +249,9 @@ FROM vehicles AS v
 CROSS JOIN generate_series(1, 3) AS p;
 
 -- ---------------------------------------------------------------------------
--- Аренды (60): 10 активных (end_time IS NULL) + 50 завершённых
+-- Аренды (60): 10 активных (end_time IS NULL) + 50 завершённых.
+-- Активные аренды у пользователей 3–12, чтобы у админа (id=1) и обычного
+-- пользователя (id=2) не было незавершённых аренд.
 -- ---------------------------------------------------------------------------
 INSERT INTO rent_sessions (id, start_time, end_time, default_price, user_id, rate_id, vehicle_id)
 SELECT
@@ -228,7 +259,7 @@ SELECT
     now() - (gs || ' hours')::interval,
     NULL,
     (50 + gs * 14)::numeric(10, 2),
-    gs,
+    gs + 2,
     (gs % 10) + 1,
     gs
 FROM generate_series(1, 10) AS gs;
@@ -288,6 +319,36 @@ SELECT
 FROM generate_series(1, 20) AS gs;
 
 -- ---------------------------------------------------------------------------
+-- Демо-данные: автомобили, готовые к аренде, и ключи датчиков для них.
+-- ---------------------------------------------------------------------------
+INSERT INTO vehicles (id, registration_number, require_repair, model_id) VALUES
+    (101, 'DEMO101', false, 1),
+    (102, 'DEMO102', false, 2),
+    (103, 'DEMO103', false, 4);
+
+INSERT INTO vehicle_passports (
+    vehicle_id, vin, series, number, issue_date, manufacture_year, color, technical_category
+) VALUES
+    (101, 'DEMO0000000000101', '0101', '000101', DATE '2022-01-10', 2022, 'белый',  'B'),
+    (102, 'DEMO0000000000102', '0102', '000102', DATE '2022-02-10', 2022, 'серый',  'B'),
+    (103, 'DEMO0000000000103', '0103', '000103', DATE '2022-03-10', 2022, 'чёрный', 'B');
+
+INSERT INTO vehicle_states (vehicle_id, latitude, longitude, mileage, fuel_level, battery_level) VALUES
+    (101, 55.65, 37.55, 10000, 80, NULL),
+    (102, 55.66, 37.56, 10000, 75, NULL),
+    (103, 55.64, 37.54, 10000, 90, NULL);
+
+INSERT INTO vehicle_status_history (vehicle_id, status, active_from, active_to) VALUES
+    (101, 'available', now() - interval '1 day', NULL),
+    (102, 'available', now() - interval '1 day', NULL),
+    (103, 'available', now() - interval '1 day', NULL);
+
+INSERT INTO api_keys (id, key_hash, name, role, created_at, expires_at, revoked_at) VALUES
+    (6, '15e795abd3cc704db8a49515cbaa84b7b51dc3753d25552555ca7b834340e567', 'Датчик демо 101', 'sensor', now(), NULL, NULL),
+    (7, 'c1d5ece3982c2f1a0aac2cecb74251922f0462ba472bb58c902c842556db2946', 'Датчик демо 102', 'sensor', now(), NULL, NULL),
+    (8, '5d75470c30e2b71a7c98d6f889046192c98a44230a177083a20195cb7092fe10', 'Датчик демо 103', 'sensor', now(), NULL, NULL);
+
+-- ---------------------------------------------------------------------------
 -- Поднимаем identity-последовательности до max(id), чтобы приложение не
 -- конфликтовало с явно заданными идентификаторами.
 -- ---------------------------------------------------------------------------
@@ -304,7 +365,7 @@ SELECT setval(pg_get_serial_sequence('vehicle_commands', 'id'), (SELECT max(id) 
 COMMIT;
 
 -- ---------------------------------------------------------------------------
--- Проверка: суммарно должно быть 1200 записей.
+-- Проверка: суммарно должно быть 1215 записей.
 -- ---------------------------------------------------------------------------
 SELECT
     (SELECT count(*) FROM technical_classes) +

@@ -50,9 +50,12 @@ class CommandsService:
         type: Type,
         created_at: datetime,
         expires_at: datetime | None = None,
+        supersede_pending: bool = False,
     ) -> int:
         if await self._cars_repository.get_for_update(tx, vehicle_id) is None:
             raise CarNotFoundError("Автомобиль не найден")
+        if supersede_pending:
+            await self._repository.supersede_pending(tx, vehicle_id, created_at)
         return await self._repository.create_command(
             tx,
             vehicle_id=vehicle_id,

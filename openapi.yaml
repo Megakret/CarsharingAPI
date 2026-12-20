@@ -624,19 +624,28 @@ paths:
       summary: 'Начать аренду автомобиля'
       security:
         - bearerAuth: []
-      description: ''
+      description: >-
+        Создает аренду для авторизованного пользователя с подтвержденными паспортом
+        и водительским удостоверением. Автомобиль должен иметь показания датчика,
+        статус available, не находиться в аренде и не требовать ремонта или планового ТО.
+        Плановое ТО определяется по истории обслуживания с интервалом 365 дней.
+        Тариф должен быть активен. Одновременно у пользователя может быть одна аренда.
+        Стартовая цена сохраняется из модели автомобиля в рублях. Вместе с арендой
+        создается команда unlock, прежние ожидающие команды отменяются.
+        Оплата пока не подключена, подтверждение датчика не ожидается.
       parameters:
         - name: car_id
           in: path
           required: true
           schema:
-            type: number
-            format: integer
+            type: integer
+            minimum: 1
+            maximum: 2147483647
           description: Идентификатор автомобиля
       operationId: start_rent
       responses:
         '201':
-          description: Информация об автомобиле
+          description: Аренда создана
           content:
             application/json:
               schema:
@@ -648,7 +657,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: У пользователя еще не проверены документы
+          description: Пользователь не найден или документы еще не проверены
           content:
             application/json:
               schema:
@@ -660,7 +669,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Этот автомобиль уже арендован или пользователь уже арендовал другой автомобиль
+          description: Автомобиль недоступен, требует ТО или у пользователя уже есть аренда
           content:
             application/json:
               schema:
@@ -688,26 +697,30 @@ paths:
       summary: 'Посмотреть информацию об аренде автомобиля.'
       security:
         - bearerAuth: []
-      description: ''
+      description: >-
+        Возвращает активную аренду только ее владельцу. Для завершенной аренды — 409.
+        Идентификатор автомобиля должен соответствовать аренде.
       parameters:
         - name: car_id
           in: path
           required: true
           schema:
-            type: number
-            format: integer
+            type: integer
+            minimum: 1
+            maximum: 2147483647
           description: Идентификатор автомобиля
         - name: rent_id
           in: path
           required: true
           schema:
-            type: number
-            format: integer
+            type: integer
+            minimum: 1
+            maximum: 9223372036854775807
           description: Идентификатор аренды
       operationId: get_rent
       responses:
         '200':
-          description: Информация об автомобиле
+          description: Активная аренда
           content:
             application/json:
               schema:
@@ -748,27 +761,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  #TODO: Разобраться, как работает ЮКасса, чтобы понять, что возвращать здесь
   /cars/{car_id}/rents/{rent_id}/finish:
     post:
       summary: 'Завершить аренду'
       security:
         - bearerAuth: []
-      description: ''
+      description: >-
+        Владелец завершает аренду: время окончания и команда lock сохраняются
+        одной транзакцией. Прежние ожидающие команды отменяются. Подтверждение
+        датчика и оплата не ожидаются. Повторный запрос возвращает тот же пустой
+        ответ и не создает повторную команду. Расчет стоимости и оплата пока не подключены.
       parameters:
         - name: car_id
           in: path
           required: true
           schema:
-            type: number
-            format: integer
+            type: integer
+            minimum: 1
+            maximum: 2147483647
           description: Идентификатор автомобиля
         - name: rent_id
           in: path
           required: true
           schema:
-            type: number
-            format: integer
+            type: integer
+            minimum: 1
+            maximum: 9223372036854775807
           description: Идентификатор аренды
       operationId: finish_rent
       responses:
@@ -2241,8 +2259,9 @@ components:
         - rate_id
       properties:
         rate_id:
-          type: number
-          format: integer
+          type: integer
+          minimum: 1
+          maximum: 2147483647
           description: Идентификатор тарифа
     Rent:
       type: object
@@ -2257,14 +2276,15 @@ components:
           description: Время начала аренды с временной зоной
           example: "2026-12-11T17:30:00+03:00"
         rent_id:
-          type: number
-          format: integer
+          type: integer
+          minimum: 1
+          maximum: 9223372036854775807
           description: Идентификатор аренды
         rate_id:
-          type: number
-          format: integer
+          type: integer
+          minimum: 1
+          maximum: 2147483647
           description: Идентификатор тарифа
-    #TODO: Разобраться с тем, как работать с ЮКасса
     RentStartResponse:
       type: object
       required:
@@ -2272,9 +2292,9 @@ components:
       properties:
         rent:
           $ref: '#/components/schemas/Rent'
-    #TODO: Разобраться с тем, как работать с ЮКасса
     RentFinishResponse:
       type: object
+      description: Пустой ответ до подключения расчета стоимости и оплаты
     CarState:
       type: object
       required:

@@ -59,7 +59,7 @@ class RatesService:
         updated = await self._repository.update(
             tx,
             rate_id,
-            rate.model_copy(update={"id": float(rate_id)}),
+            rate.model_copy(update={"id": rate_id}),
         )
         if not updated:
             raise RateNotFoundError(rate_id)

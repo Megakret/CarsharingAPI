@@ -7,7 +7,7 @@ from src.generated.schemas import BillingUnit, Rate
 from src.rates.repository import InvalidRateError, RatesRepository
 from src.tables.tables import rates
 
-_RATE_IDS = range(-(2**31), 2**31)
+_RATE_IDS = range(1, 2**31)
 _is_active = and_(
     rates.c.active_from <= func.now(),
     or_(rates.c.active_to.is_(None), rates.c.active_to > func.now()),
@@ -34,7 +34,7 @@ class PostgresRatesRepository(RatesRepository):
         if rate_name is not None and "\x00" in rate_name:
             return []
 
-        statement = select(*_rate_fields).order_by(rates.c.id)
+        statement = select(*_rate_fields).where(rates.c.id > 0).order_by(rates.c.id)
         if rate_name is not None:
             statement = statement.where(rates.c.name == rate_name)
         if billing_unit is not None:

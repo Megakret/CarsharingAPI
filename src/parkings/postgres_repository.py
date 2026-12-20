@@ -9,7 +9,7 @@ from src.parkings.repository import ParkingsRepository
 from src.tables.tables import parking_lots
 
 _BIGINT_MAX = 2**63 - 1
-_PARKING_IDS = range(-(2**63), _BIGINT_MAX + 1)
+_PARKING_IDS = range(1, _BIGINT_MAX + 1)
 
 
 class PostgresParkingsRepository(ParkingsRepository):
@@ -43,6 +43,7 @@ class PostgresParkingsRepository(ParkingsRepository):
         statement = (
             select(parking_lots)
             .where(
+                parking_lots.c.id > 0,
                 parking_lots.c.latitude.between(
                     bounding_box.min_latitude, bounding_box.max_latitude
                 ),

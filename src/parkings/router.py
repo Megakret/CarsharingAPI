@@ -2,19 +2,22 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
+from src.auth import AuthUser, require_role
 from src.generated.schemas import (
-    ErrorResponse,
     NearbyParkingsRequest,
     NearbyParkingsResponse,
     Parking,
     ParkingPostResponse,
 )
 from src.http import (
+    AUTH_NOT_FOUND_RESPONSES,
+    AUTH_RESPONSES,
     ERROR_RESPONSES,
     NOT_FOUND_RESPONSES,
     ErrorResponseRoute,
     Limit,
     Offset,
+    PositivePathId,
     Transaction,
 )
 from src.parkings.postgres_repository import PostgresParkingsRepository
@@ -24,6 +27,7 @@ from src.parkings.service import (
     ParkingNotFoundError,
     ParkingsService,
 )
+from src.tables.tables import UserRole
 
 router = APIRouter(prefix="/parkings", tags=["parkings"], route_class=ErrorResponseRoute)
 
@@ -39,7 +43,8 @@ def get_service(
 
 
 Service = Annotated[ParkingsService, Depends(get_service)]
-ParkingId = Annotated[int, Path(description="Идентификатор парковки")]
+ParkingId = Annotated[PositivePathId, Path(description="Идентификатор парковки")]
+Admin = Annotated[AuthUser, Depends(require_role(UserRole.admin))]
 
 
 @router.post(
@@ -76,13 +81,10 @@ async def get_nearby_parkings(
     operation_id="create_parking",
     response_model=ParkingPostResponse,
     status_code=status.HTTP_201_CREATED,
-    responses={
-        **ERROR_RESPONSES,
-        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
-    },
+    responses=AUTH_RESPONSES,
 )
 async def create_parking(
-    parking: Parking, tx: Transaction, service: Service
+    parking: Parking, _admin: Admin, tx: Transaction, service: Service
 ) -> ParkingPostResponse:
     try:
         return await service.create_parking(tx, parking)
@@ -108,13 +110,14 @@ async def get_parking(parking_id: ParkingId, tx: Transaction, service: Service) 
     operation_id="update_parking",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
-    responses={
-        **NOT_FOUND_RESPONSES,
-        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
-    },
+    responses=AUTH_NOT_FOUND_RESPONSES,
 )
 async def update_parking(
-    parking_id: ParkingId, parking: Parking, tx: Transaction, service: Service
+    parking_id: ParkingId,
+    parking: Parking,
+    _admin: Admin,
+    tx: Transaction,
+    service: Service,
 ) -> None:
     try:
         await service.update_parking(tx, parking_id, parking)
@@ -129,12 +132,11 @@ async def update_parking(
     operation_id="delete_parking",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
-    responses={
-        **NOT_FOUND_RESPONSES,
-        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
-    },
+    responses=AUTH_NOT_FOUND_RESPONSES,
 )
-async def delete_parking(parking_id: ParkingId, tx: Transaction, service: Service) -> None:
+async def delete_parking(
+    parking_id: ParkingId, _admin: Admin, tx: Transaction, service: Service
+) -> None:
     try:
         await service.delete_parking(tx, parking_id)
     except ParkingNotFoundError as exc:

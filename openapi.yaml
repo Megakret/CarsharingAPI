@@ -1063,6 +1063,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RatesPostResponse'
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: У пользователя нет прав изменять тариф
           content:
@@ -1098,6 +1104,7 @@ paths:
           required: true
           schema:
             type: integer
+            minimum: 1
           description: Идентификатор тарифа
       operationId: get_rate
       responses:
@@ -1136,11 +1143,18 @@ paths:
           required: true
           schema:
             type: integer
+            minimum: 1
           description: Идентификатор тарифа
       operationId: update_rate
       responses:
         '204':
           description: Тариф был изменен
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Тариф не найден
           content:
@@ -1182,11 +1196,18 @@ paths:
           required: true
           schema:
             type: integer
+            minimum: 1
           description: Идентификатор тарифа
       operationId: delete_rate
       responses:
         '204':
           description: Тариф был удален
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: У пользователя нет прав изменять тариф
           content:
@@ -1282,6 +1303,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ParkingPostResponse'
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: У пользователя нет прав изменять парковку
           content:
@@ -1316,6 +1343,7 @@ paths:
           required: true
           schema:
             type: integer
+            minimum: 1
           description: Идентификатор парковки
       operationId: get_parking
       responses:
@@ -1354,11 +1382,18 @@ paths:
           required: true
           schema:
             type: integer
+            minimum: 1
           description: Идентификатор парковки
       operationId: update_parking
       responses:
         '204':
           description: Парковка была изменена
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: У пользователя нет прав изменять парковку
           content:
@@ -1400,11 +1435,18 @@ paths:
           required: true
           schema:
             type: integer
+            minimum: 1
           description: Идентификатор парковки
       operationId: delete_parking
       responses:
         '204':
           description: Парковка была удалена
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: У пользователя нет прав изменять парковку
           content:
@@ -1769,8 +1811,10 @@ components:
         - name
       properties:
         id:
-          type: number
-          format: integer
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
           description: Идентификатор тарифа
         billing_unit:
           $ref: '#/components/schemas/BillingUnit'
@@ -1796,8 +1840,9 @@ components:
               - rate
             properties:
               id:
-                type: number
-                format: integer
+                type: integer
+                format: int32
+                minimum: 1
               rate:
                 $ref: '#/components/schemas/Rate'
     NearbyCarsResponse:
@@ -1913,8 +1958,9 @@ components:
       type: object
       properties:
         id:
-          type: number
-          format: integer
+          type: integer
+          format: int32
+          minimum: 1
         rate:
           $ref: '#/components/schemas/Rate'
     NearbyParkingsRequest:
@@ -1933,6 +1979,8 @@ components:
         id:
           type: integer
           format: int64
+          minimum: 1
+          nullable: true
           description: Идентификатор парковки
         name:
           type: string
@@ -1959,6 +2007,7 @@ components:
               id:
                 type: integer
                 format: int64
+                minimum: 1
               parking:
                 $ref: '#/components/schemas/Parking'
     ParkingPostResponse:
@@ -1967,6 +2016,7 @@ components:
         id:
           type: integer
           format: int64
+          minimum: 1
         parking:
           $ref: '#/components/schemas/Parking'
     MaintenanceUpdateRequest:

@@ -159,7 +159,9 @@ class Car(BaseModel):
 
 
 class RentStartRequest(BaseModel):
-    rate_id: float = Field(..., description='Идентификатор тарифа')
+    rate_id: int = Field(
+        ..., gt=0, le=2**31 - 1, strict=True, description='Идентификатор тарифа'
+    )
 
 
 class Rent(BaseModel):
@@ -168,8 +170,12 @@ class Rent(BaseModel):
         description='Время начала аренды с временной зоной',
         examples=['2026-12-11T17:30:00+03:00'],
     )
-    rent_id: float = Field(..., description='Идентификатор аренды')
-    rate_id: float = Field(..., description='Идентификатор тарифа')
+    rent_id: int = Field(
+        ..., gt=0, le=2**63 - 1, description='Идентификатор аренды'
+    )
+    rate_id: int = Field(
+        ..., gt=0, le=2**31 - 1, description='Идентификатор тарифа'
+    )
 
 
 class RentStartResponse(BaseModel):

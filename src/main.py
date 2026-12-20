@@ -10,6 +10,7 @@ from src.database import engine
 from src.maintenance.router import router as maintenance_router
 from src.parkings.router import router as parkings_router
 from src.rates.router import router as rates_router
+from src.rents.router import router as rents_router
 from src.users.router import router as users_router
 
 
@@ -27,4 +28,5 @@ app.include_router(api_keys_router)
 # /cars/maintenance должен идти перед /cars/{car_id}.
 app.include_router(maintenance_router)
 app.include_router(commands_router)
+app.include_router(rents_router)
 app.include_router(cars_router)

@@ -30,7 +30,7 @@ HALF_SPAN_DEG = 0.02
 STEP_DEG = 0.002
 PARKING_RADIUS_PX = 24
 
-DEFAULT_BASE_URL = "http://localhost:8080/api/v1"
+DEFAULT_BASE_URL = "http://localhost:8000"
 DEFAULT_LATITUDE = 55.65
 DEFAULT_LONGITUDE = 37.55
 # Стартовый пробег: сервер запрещает уменьшать пробег, а в seed-данных он
@@ -125,7 +125,7 @@ class CarDemoApp(tk.Tk):
         frame = tk.Frame(self)
         frame.pack(fill="x", padx=8, pady=4)
 
-        self.status_var = tk.StringVar(value="🔒 Заблокирован")
+        self.status_var = tk.StringVar(value="Заблокирован")
         self.status_label = tk.Label(
             frame, textvariable=self.status_var, font=("Helvetica", 20, "bold")
         )
@@ -311,10 +311,10 @@ class CarDemoApp(tk.Tk):
     # ------------------------------------------------------------- статус --
     def _update_status(self) -> None:
         if self.unlocked:
-            self.status_var.set("🔓 Разблокирован")
+            self.status_var.set("Разблокирован")
             self.status_label.config(fg="#16a34a")
         else:
-            self.status_var.set("🔒 Заблокирован")
+            self.status_var.set("Заблокирован")
             self.status_label.config(fg="#b91c1c")
 
     def _update_info(self) -> None:

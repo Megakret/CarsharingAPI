@@ -363,6 +363,7 @@ class CarDemoApp(tk.Tk):
     # -------------------------------------------------------- циклы опроса --
     def _start_loops(self) -> None:
         self.after(COMMAND_INTERVAL_MS, self._tick_commands)
+        self.after(STATE_INTERVAL_MS, self._tick_state)
 
     def _tick_commands(self) -> None:
         if not self.connected or self._closing:
@@ -391,6 +392,25 @@ class CarDemoApp(tk.Tk):
             except ApiError as exc:
                 self._set_error(f"Не удалось подтвердить команду: {exc}")
         self._redraw()
+
+    def _tick_state(self) -> None:
+        if not self.connected or self._closing:
+            return
+        try:
+            self._send_state()
+        except ApiError as exc:
+            self._set_error(str(exc))
+        self.after(STATE_INTERVAL_MS, self._tick_state)
+
+    def _send_state(self) -> None:
+        if self.api is None:
+            return
+        self.api.update_state(
+            self.car_id,
+            latitude=self.car_lat,
+            longitude=self.car_lon,
+            mileage=int(self.mileage_km),
+        )
 
 
 def main() -> None:

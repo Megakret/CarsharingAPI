@@ -136,6 +136,9 @@ def upgrade() -> None:
 
     metadata.create_all(bind=bind)
 
+    # Общая последовательность id для sensor_keys/maintenance_keys.
+    op.execute("CREATE SEQUENCE IF NOT EXISTS api_key_id_seq")
+
     # Частичные UNIQUE-индексы.
     op.execute(
         "CREATE UNIQUE INDEX uq_rent_sessions_active_user"
@@ -172,7 +175,12 @@ def upgrade() -> None:
     op.execute(_FN_PREVENT_API_KEY_UNREVOKE)
     op.execute(
         "CREATE TRIGGER trg_prevent_api_key_unrevoke"
-        " BEFORE UPDATE OF revoked_at ON api_keys"
+        " BEFORE UPDATE OF revoked_at ON sensor_keys"
+        " FOR EACH ROW EXECUTE FUNCTION prevent_api_key_unrevoke()"
+    )
+    op.execute(
+        "CREATE TRIGGER trg_prevent_api_key_unrevoke"
+        " BEFORE UPDATE OF revoked_at ON maintenance_keys"
         " FOR EACH ROW EXECUTE FUNCTION prevent_api_key_unrevoke()"
     )
 

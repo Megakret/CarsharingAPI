@@ -24,8 +24,11 @@ def _revoke_sensor_keys() -> None:
 
 
 def upgrade() -> None:
-    columns = sa.inspect(op.get_bind()).get_columns("api_keys")
+    inspector = sa.inspect(op.get_bind())
     # Начальная миграция создаёт таблицы из актуального metadata.
+    if "api_keys" not in inspector.get_table_names():
+        return
+    columns = inspector.get_columns("api_keys")
     if "vehicle_id" in {column["name"] for column in columns}:
         return
     op.add_column("api_keys", sa.Column("vehicle_id", sa.Integer(), nullable=True))
@@ -48,6 +51,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     # После отката старое приложение снова проверяет только роль ключа.
+    if "api_keys" not in sa.inspect(op.get_bind()).get_table_names():
+        return
     _revoke_sensor_keys()
     op.drop_constraint(op.f("ck_api_keys_role_vehicle"), "api_keys", type_="check")
     op.drop_constraint("fk_api_keys_vehicle_id_vehicles", "api_keys", type_="foreignkey")

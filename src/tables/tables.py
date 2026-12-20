@@ -22,6 +22,7 @@ from sqlalchemy import (
     Integer,
     MetaData,
     Numeric,
+    Sequence,
     SmallInteger,
     String,
     Table,
@@ -95,7 +96,6 @@ def _enum_values(enum_class: type[enum.Enum]) -> list[str]:
 
 
 user_role = Enum(UserRole, name="user_role", values_callable=_enum_values)
-api_key_role = Enum(ApiKeyRole, name="api_key_role", values_callable=_enum_values)
 document_status = Enum(
     DocumentStatus, name="document_status", values_callable=_enum_values
 )
@@ -348,24 +348,46 @@ parking_lots = Table(
     ),
 )
 
-api_keys = Table(
-    "api_keys",
+api_key_id_seq = Sequence("api_key_id_seq", metadata=metadata)
+
+sensor_keys = Table(
+    "sensor_keys",
     metadata,
-    Column("id", BigInteger, primary_key=True),
+    Column("id", BigInteger, api_key_id_seq, primary_key=True),
     Column("key_hash", Text, nullable=False, unique=True),
     Column("name", Text, nullable=False),
-    Column("role", api_key_role, nullable=False),
     Column(
-        "vehicle_id", Integer, ForeignKey("vehicles.id", ondelete="RESTRICT"), nullable=True
+        "vehicle_id",
+        Integer,
+        ForeignKey("vehicles.id", ondelete="RESTRICT"),
+        nullable=False,
     ),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("expires_at", DateTime(timezone=True), nullable=True),
     Column("revoked_at", DateTime(timezone=True), nullable=True),
     CheckConstraint(
-        "(role = 'maintenance' AND vehicle_id IS NULL)"
-        " OR (role = 'sensor' AND (vehicle_id IS NOT NULL OR revoked_at IS NOT NULL))",
-        name="role_vehicle",
+        "expires_at IS NULL OR expires_at >= created_at",
+        name="expires_after_created",
     ),
+    CheckConstraint(
+        "revoked_at IS NULL OR revoked_at >= created_at",
+        name="revoked_after_created",
+    ),
+    CheckConstraint(
+        "revoked_at IS NULL OR expires_at IS NULL OR revoked_at <= expires_at",
+        name="revoked_before_expires",
+    ),
+)
+
+maintenance_keys = Table(
+    "maintenance_keys",
+    metadata,
+    Column("id", BigInteger, api_key_id_seq, primary_key=True),
+    Column("key_hash", Text, nullable=False, unique=True),
+    Column("name", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=True),
+    Column("revoked_at", DateTime(timezone=True), nullable=True),
     CheckConstraint(
         "expires_at IS NULL OR expires_at >= created_at",
         name="expires_after_created",

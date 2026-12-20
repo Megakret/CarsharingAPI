@@ -23,7 +23,7 @@ from sqlalchemy import func, or_, select
 from src.config.config import SETTINGS
 from src.database import engine
 from src.http import CarId
-from src.tables.tables import ApiKeyRole, UserRole, api_keys
+from src.tables.tables import ApiKeyRole, UserRole, maintenance_keys, sensor_keys
 
 _bearer_scheme = HTTPBearer(
     auto_error=False, scheme_name="bearerAuth", bearerFormat="JWT"
@@ -155,29 +155,49 @@ def require_api_key_role(
             )
         key_hash = hash_api_key(api_key)
         async with engine.connect() as conn:
-            result = await conn.execute(
-                select(api_keys.c.id, api_keys.c.role, api_keys.c.vehicle_id).where(
-                    api_keys.c.key_hash == key_hash,
-                    api_keys.c.revoked_at.is_(None),
-                    or_(
-                        api_keys.c.expires_at.is_(None),
-                        api_keys.c.expires_at > func.now(),
-                    ),
+            sensor = (
+                await conn.execute(
+                    select(sensor_keys.c.id, sensor_keys.c.vehicle_id).where(
+                        sensor_keys.c.key_hash == key_hash,
+                        sensor_keys.c.revoked_at.is_(None),
+                        or_(
+                            sensor_keys.c.expires_at.is_(None),
+                            sensor_keys.c.expires_at > func.now(),
+                        ),
+                    )
                 )
-            )
-            row = result.first()
-        if row is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Не авторизован",
-            )
-        role = row.role
-        if role not in roles:
+            ).first()
+            if sensor is not None:
+                identity = ApiKeyIdentity(
+                    id=sensor.id, role=ApiKeyRole.sensor, car_id=sensor.vehicle_id
+                )
+            else:
+                maintenance = (
+                    await conn.execute(
+                        select(maintenance_keys.c.id).where(
+                            maintenance_keys.c.key_hash == key_hash,
+                            maintenance_keys.c.revoked_at.is_(None),
+                            or_(
+                                maintenance_keys.c.expires_at.is_(None),
+                                maintenance_keys.c.expires_at > func.now(),
+                            ),
+                        )
+                    )
+                ).first()
+                if maintenance is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Не авторизован",
+                    )
+                identity = ApiKeyIdentity(
+                    id=maintenance.id, role=ApiKeyRole.maintenance, car_id=None
+                )
+        if identity.role not in roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Нет доступа",
             )
-        return ApiKeyIdentity(id=row.id, role=role, car_id=row.vehicle_id)
+        return identity
 
     return dependency
 

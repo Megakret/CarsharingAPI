@@ -14,7 +14,7 @@
 --   vehicle_status_history   303  (100 × 3 периода + 3 демо)
 --   rent_sessions             60  (10 активных + 50 завершённых)
 --   parking_lots              15
---   api_keys                   8  (5 обычных + 3 демо)
+--   sensor_keys + maintenance_keys  8  (5 обычных + 3 демо)
 --   vehicle_commands          20
 --   ИТОГО                  1215
 --
@@ -41,7 +41,8 @@ BEGIN;
 TRUNCATE TABLE
     vehicle_status_history,
     vehicle_commands,
-    api_keys,
+    sensor_keys,
+    maintenance_keys,
     parking_lots,
     rent_sessions,
     vehicle_passports,
@@ -290,12 +291,14 @@ FROM generate_series(1, 15) AS gs;
 -- ---------------------------------------------------------------------------
 -- API-ключи (5): для датчиков и службы ТО
 -- ---------------------------------------------------------------------------
-INSERT INTO api_keys (id, key_hash, name, role, vehicle_id, created_at, expires_at, revoked_at) VALUES
-    (1, 'seed_key_hash_sensor_1',       'Датчик №1',         'sensor',      1,    now() - interval '30 days', NULL,                        NULL),
-    (2, 'seed_key_hash_sensor_2',       'Датчик №2',         'sensor',      2,    now() - interval '20 days', NULL,                        now() - interval '5 days'),
-    (3, 'seed_key_hash_maintenance_1',  'Служба ТО',         'maintenance', NULL, now() - interval '60 days', NULL,                        NULL),
-    (4, 'seed_key_hash_maintenance_2',  'Служба ТО (срочный)', 'maintenance', NULL, now() - interval '10 days', now() + interval '90 days', NULL),
-    (5, 'seed_key_hash_sensor_3',       'Датчик №3',         'sensor',      3,    now() - interval '40 days', now() + interval '30 days', NULL);
+INSERT INTO sensor_keys (id, key_hash, name, vehicle_id, created_at, expires_at, revoked_at) VALUES
+    (1, 'seed_key_hash_sensor_1', 'Датчик №1', 1, now() - interval '30 days', NULL,                        NULL),
+    (2, 'seed_key_hash_sensor_2', 'Датчик №2', 2, now() - interval '20 days', NULL,                        now() - interval '5 days'),
+    (5, 'seed_key_hash_sensor_3', 'Датчик №3', 3, now() - interval '40 days', now() + interval '30 days', NULL);
+
+INSERT INTO maintenance_keys (id, key_hash, name, created_at, expires_at, revoked_at) VALUES
+    (3, 'seed_key_hash_maintenance_1',  'Служба ТО',          now() - interval '60 days', NULL,                        NULL),
+    (4, 'seed_key_hash_maintenance_2',  'Служба ТО (срочный)', now() - interval '10 days', now() + interval '90 days', NULL);
 
 -- ---------------------------------------------------------------------------
 -- Команды автомобилям (20)
@@ -343,10 +346,10 @@ INSERT INTO vehicle_status_history (vehicle_id, status, active_from, active_to) 
     (102, 'available', now() - interval '1 day', NULL),
     (103, 'available', now() - interval '1 day', NULL);
 
-INSERT INTO api_keys (id, key_hash, name, role, created_at, expires_at, revoked_at) VALUES
-    (6, '15e795abd3cc704db8a49515cbaa84b7b51dc3753d25552555ca7b834340e567', 'Датчик демо 101', 'sensor', now(), NULL, NULL),
-    (7, 'c1d5ece3982c2f1a0aac2cecb74251922f0462ba472bb58c902c842556db2946', 'Датчик демо 102', 'sensor', now(), NULL, NULL),
-    (8, '5d75470c30e2b71a7c98d6f889046192c98a44230a177083a20195cb7092fe10', 'Датчик демо 103', 'sensor', now(), NULL, NULL);
+INSERT INTO sensor_keys (id, key_hash, name, vehicle_id, created_at, expires_at, revoked_at) VALUES
+    (6, '15e795abd3cc704db8a49515cbaa84b7b51dc3753d25552555ca7b834340e567', 'Датчик демо 101', 101, now(), NULL, NULL),
+    (7, 'c1d5ece3982c2f1a0aac2cecb74251922f0462ba472bb58c902c842556db2946', 'Датчик демо 102', 102, now(), NULL, NULL),
+    (8, '5d75470c30e2b71a7c98d6f889046192c98a44230a177083a20195cb7092fe10', 'Датчик демо 103', 103, now(), NULL, NULL);
 
 -- ---------------------------------------------------------------------------
 -- Поднимаем identity-последовательности до max(id), чтобы приложение не
@@ -359,7 +362,10 @@ SELECT setval(pg_get_serial_sequence('users', 'id'),            (SELECT max(id) 
 SELECT setval(pg_get_serial_sequence('vehicles', 'id'),         (SELECT max(id) FROM vehicles));
 SELECT setval(pg_get_serial_sequence('rent_sessions', 'id'),    (SELECT max(id) FROM rent_sessions));
 SELECT setval(pg_get_serial_sequence('parking_lots', 'id'),     (SELECT max(id) FROM parking_lots));
-SELECT setval(pg_get_serial_sequence('api_keys', 'id'),         (SELECT max(id) FROM api_keys));
+SELECT setval('api_key_id_seq', GREATEST(
+    (SELECT COALESCE(max(id), 0) FROM sensor_keys),
+    (SELECT COALESCE(max(id), 0) FROM maintenance_keys)
+));
 SELECT setval(pg_get_serial_sequence('vehicle_commands', 'id'), (SELECT max(id) FROM vehicle_commands));
 
 COMMIT;
@@ -380,5 +386,6 @@ SELECT
     (SELECT count(*) FROM vehicle_status_history) +
     (SELECT count(*) FROM rent_sessions) +
     (SELECT count(*) FROM parking_lots) +
-    (SELECT count(*) FROM api_keys) +
+    (SELECT count(*) FROM sensor_keys) +
+    (SELECT count(*) FROM maintenance_keys) +
     (SELECT count(*) FROM vehicle_commands) AS total_records;

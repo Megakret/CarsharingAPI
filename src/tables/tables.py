@@ -231,6 +231,7 @@ vehicles = Table(
     Column("id", Integer, primary_key=True),
     Column("registration_number", String(9), nullable=False, unique=True),
     Column("require_repair", Boolean, nullable=False, server_default=false()),
+    Column("deleted_at", DateTime(timezone=True), nullable=True),
     Column(
         "model_id",
         Integer,
@@ -354,9 +355,17 @@ api_keys = Table(
     Column("key_hash", Text, nullable=False, unique=True),
     Column("name", Text, nullable=False),
     Column("role", api_key_role, nullable=False),
+    Column(
+        "vehicle_id", Integer, ForeignKey("vehicles.id", ondelete="RESTRICT"), nullable=True
+    ),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("expires_at", DateTime(timezone=True), nullable=True),
     Column("revoked_at", DateTime(timezone=True), nullable=True),
+    CheckConstraint(
+        "(role = 'maintenance' AND vehicle_id IS NULL)"
+        " OR (role = 'sensor' AND (vehicle_id IS NOT NULL OR revoked_at IS NOT NULL))",
+        name="role_vehicle",
+    ),
     CheckConstraint(
         "expires_at IS NULL OR expires_at >= created_at",
         name="expires_after_created",

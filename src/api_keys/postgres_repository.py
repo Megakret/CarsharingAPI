@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.elements import ColumnElement
 
 from src.api_keys.repository import ApiKeyRecord, ApiKeysRepository
-from src.tables.tables import ApiKeyRole, api_keys
+from src.tables.tables import ApiKeyRole, api_keys, vehicles
 
 
 def _is_active() -> ColumnElement[bool]:
@@ -23,6 +23,7 @@ class PostgresApiKeysRepository(ApiKeysRepository):
         *,
         name: str,
         role: ApiKeyRole,
+        car_id: int | None,
         key_hash: str,
         created_at: datetime,
         expires_at: datetime | None,
@@ -32,6 +33,7 @@ class PostgresApiKeysRepository(ApiKeysRepository):
             .values(
                 name=name,
                 role=role,
+                vehicle_id=car_id,
                 key_hash=key_hash,
                 created_at=created_at,
                 expires_at=expires_at,
@@ -39,6 +41,14 @@ class PostgresApiKeysRepository(ApiKeysRepository):
             .returning(api_keys.c.id)
         )
         return result.scalar_one()
+
+    async def lock_car_for_key(self, tx: AsyncConnection, car_id: int) -> bool:
+        result = await tx.execute(
+            select(vehicles.c.id)
+            .where(vehicles.c.id == car_id, vehicles.c.deleted_at.is_(None))
+            .with_for_update(read=True)
+        )
+        return result.scalar_one_or_none() is not None
 
     async def list_keys(
         self,
@@ -54,6 +64,7 @@ class PostgresApiKeysRepository(ApiKeysRepository):
             api_keys.c.id,
             api_keys.c.name,
             api_keys.c.role,
+            api_keys.c.vehicle_id,
             api_keys.c.created_at,
             api_keys.c.expires_at,
             api_keys.c.revoked_at,
@@ -75,6 +86,7 @@ class PostgresApiKeysRepository(ApiKeysRepository):
                 id=row.id,
                 name=row.name,
                 role=row.role,
+                car_id=row.vehicle_id,
                 is_active=row.is_active,
                 created_at=row.created_at,
                 expires_at=row.expires_at,

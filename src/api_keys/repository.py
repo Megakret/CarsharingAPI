@@ -14,6 +14,7 @@ class ApiKeyRecord:
     id: int
     name: str
     role: ApiKeyRole
+    car_id: int | None
     is_active: bool
     created_at: datetime
     expires_at: datetime | None
@@ -34,11 +35,16 @@ class ApiKeysRepository(ABC):
         *,
         name: str,
         role: ApiKeyRole,
+        car_id: int | None,
         key_hash: str,
         created_at: datetime,
         expires_at: datetime | None,
     ) -> int:
         """Создать ключ и вернуть его идентификатор."""
+
+    @abstractmethod
+    async def lock_car_for_key(self, tx: AsyncConnection, car_id: int) -> bool:
+        """Проверить наличие автомобиля и удержать блокировку до выдачи ключа."""
 
     @abstractmethod
     async def list_keys(

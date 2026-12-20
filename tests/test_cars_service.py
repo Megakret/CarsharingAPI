@@ -4,6 +4,7 @@ from unittest.mock import create_autospec
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.cars.repository import (
+    CarDetailsRecord,
     CarNotFoundError,
     CarsRepository,
     InvalidCarDataError,
@@ -12,6 +13,7 @@ from src.cars.repository import (
 from src.cars.service import CarsService
 from src.generated.schemas import BoundingBox, Car, CarModel, CarState, Coordinates, State
 from src.maintenance.service import MaintenanceService
+from src.tables.tables import EnergyType
 
 
 class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -45,17 +47,25 @@ class CarsServiceTests(unittest.IsolatedAsyncioTestCase):
         self.tx.commit.assert_not_called()
 
     async def test_get_car_returns_car_without_maintenance_writes(self) -> None:
-        self.repository.get_by_id.return_value = self.car
+        self.repository.get_details.return_value = CarDetailsRecord(
+            car=self.car,
+            energy_type=EnergyType.fuel,
+            mileage=150,
+            fuel_reserve=20,
+            battery_level=None,
+        )
 
         result = await self.service.get_car(self.tx, 7)
 
-        self.assertEqual(result, self.car)
-        self.assertEqual(result.start_cost, 100.25)
+        self.assertEqual(
+            result.model_dump(exclude_unset=True),
+            {**self.car.model_dump(), "mileage": 150, "fuel_reserve": 20},
+        )
         self.assertEqual(self.maintenance.mock_calls, [])
-        self.repository.get_by_id.assert_awaited_once_with(self.tx, 7)
+        self.repository.get_details.assert_awaited_once_with(self.tx, 7)
 
     async def test_get_missing_car_raises_not_found(self) -> None:
-        self.repository.get_by_id.return_value = None
+        self.repository.get_details.return_value = None
 
         with self.assertRaises(CarNotFoundError):
             await self.service.get_car(self.tx, 999)

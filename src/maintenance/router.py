@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.auth import ApiKeyIdentity, require_api_key_role
 from src.cars.postgres_repository import PostgresCarsRepository
@@ -9,6 +9,7 @@ from src.generated.schemas import (
     CarsMaintenanceResponse,
     ErrorResponse,
     MaintenanceUpdateRequest,
+    Reason,
     RepairRequirementUpdateRequest,
 )
 from src.http import (
@@ -63,8 +64,29 @@ async def get_cars_for_maintenance(
     _maintenance: Maintenance,
     limit: Limit = 100,
     offset: Offset = 0,
+    is_rented: Annotated[
+        bool | None, Query(description="Фильтр по наличию незавершённой аренды")
+    ] = None,
+    model_name: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=100,
+            description="Поиск по части названия модели без учёта регистра",
+        ),
+    ] = None,
+    reason: Annotated[
+        Reason | None, Query(description="Причина обслуживания")
+    ] = None,
 ) -> CarsMaintenanceResponse:
-    return await service.get_maintenance(tx, limit=limit, offset=offset)
+    return await service.get_maintenance(
+        tx,
+        limit=limit,
+        offset=offset,
+        is_rented=is_rented,
+        model_name=model_name,
+        reason=reason,
+    )
 
 
 @router.put(

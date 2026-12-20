@@ -12,6 +12,7 @@ from src.api_keys.service import (
     InvalidExpirationError,
 )
 from src.auth import AuthUser, require_role
+from src.cars.repository import CarNotFoundError
 from src.database import engine
 from src.generated.schemas import (
     ApiKeyCreateRequest,
@@ -75,6 +76,7 @@ async def get_api_keys(
     status_code=status.HTTP_201_CREATED,
     responses={
         status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse},
         status.HTTP_500_INTERNAL_SERVER_ERROR: {"model": ErrorResponse},
     },
@@ -87,8 +89,10 @@ async def create_api_key(
 ) -> ApiKeyCreateResponse:
     try:
         return await service.create_key(
-            tx, name=body.name, role=body.role, expires_at=body.expires_at
+            tx, name=body.name, role=body.role, expires_at=body.expires_at, car_id=body.car_id
         )
+    except CarNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except InvalidExpirationError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

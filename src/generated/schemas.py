@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 
 class UserLoginRequest(BaseModel):
@@ -158,6 +158,77 @@ class Car(BaseModel):
     )
 
 
+class CarDetails(Car):
+    mileage: int | None = Field(
+        ..., ge=0, description='Пробег автомобиля в километрах'
+    )
+    fuel_reserve: int | None = Field(
+        None, ge=0, le=100, description='Запас топлива в литрах для автомобиля с ДВС или гибрида'
+    )
+    battery_level: int | None = Field(
+        None, ge=0, le=100, description='Заряд батареи в процентах для электромобиля или гибрида'
+    )
+
+
+class CarWriteRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    model_id: int = Field(
+        ..., ge=1, le=2147483647, description='Идентификатор существующей модели'
+    )
+    registration_number: str = Field(
+        ..., min_length=1, max_length=9, pattern=r'^\S+$', description='Госномер автомобиля'
+    )
+
+
+class CarPostResponse(BaseModel):
+    id: int = Field(..., ge=1, description='Идентификатор созданного автомобиля')
+
+
+class RentHistoryCar(BaseModel):
+    id: int = Field(..., description='Идентификатор автомобиля')
+    brand: str = Field(..., description='Марка автомобиля')
+    model_name: str = Field(..., description='Модель автомобиля')
+
+
+class RentHistoryRate(BaseModel):
+    id: int = Field(..., description='Идентификатор тарифа')
+    name: str = Field(..., description='Название тарифа')
+    billing_unit: BillingUnit
+    cost_per_unit: float = Field(
+        ..., description='Стоимость единицы тарификации в копейках'
+    )
+
+
+class CompletedRent(BaseModel):
+    rent_id: int = Field(..., description='Идентификатор аренды')
+    start_time: AwareDatetime = Field(
+        ..., description='Время начала аренды с временной зоной'
+    )
+    end_time: AwareDatetime = Field(
+        ..., description='Время окончания аренды с временной зоной'
+    )
+    car: RentHistoryCar
+    rate: RentHistoryRate
+    default_price: float = Field(
+        ..., ge=0, description='Стартовая стоимость, сохранённая в записи аренды, в рублях'
+    )
+    total_price: float = Field(
+        ...,
+        ge=0,
+        description=(
+            'Итоговая стоимость в рублях. К стартовой стоимости прибавляется '
+            'произведение цены из связанного тарифа на фактическую длительность '
+            'в единицах тарификации, включая дробную часть. Результат округляется '
+            'до копейки, половина копейки округляется вверх.'
+        ),
+    )
+
+
+class RentHistoryResponse(BaseModel):
+    rents: list[CompletedRent]
+
+
 class RentStartRequest(BaseModel):
     rate_id: int = Field(
         ..., gt=0, le=2**31 - 1, strict=True, description='Идентификатор тарифа'
@@ -254,6 +325,7 @@ class Car1(BaseModel):
     reason: Reason = Field(
         ..., description='Причина, по которой автомобиль требует обслуживания'
     )
+    is_rented: bool = Field(..., description='У автомобиля есть незавершённая аренда')
 
 
 class CarsMaintenanceResponse(BaseModel):
@@ -272,6 +344,7 @@ class ApiKey(BaseModel):
     id: float = Field(..., description='Идентификатор API ключа')
     name: str = Field(..., description='Название API ключа')
     role: Role = Field(..., description='Роль, для которой выдан ключ')
+    car_id: int | None = Field(None, description='Автомобиль, к которому привязан ключ датчика')
     is_active: bool = Field(..., description='Активен ли ключ')
     created_at: AwareDatetime = Field(..., description='Время создания ключа')
     expires_at: AwareDatetime | None = Field(
@@ -288,10 +361,21 @@ class ApiKeyCreateRequest(BaseModel):
         ..., min_length=1, description='Название API ключа'
     )
     role: Role = Field(..., description='Роль, для которой выдается ключ')
+    car_id: int | None = Field(
+        None, strict=True, ge=1, le=2147483647, description='Идентификатор автомобиля для ключа sensor'
+    )
     expires_at: AwareDatetime | None = Field(
         None,
         description='Время истечения срока действия ключа; необязательно, если ключ бессрочный',
     )
+
+    @model_validator(mode='after')
+    def check_car_id(self) -> ApiKeyCreateRequest:
+        if self.role is Role.sensor and self.car_id is None:
+            raise ValueError('Для ключа датчика требуется car_id')
+        if self.role is Role.maintenance and self.car_id is not None:
+            raise ValueError('Ключ службы ТО не привязывается к автомобилю')
+        return self
 
 
 class ApiKeyCreateResponse(BaseModel):
@@ -301,6 +385,7 @@ class ApiKeyCreateResponse(BaseModel):
     )
     name: str
     role: Role
+    car_id: int | None = Field(None, description='Автомобиль, к которому привязан ключ датчика')
     created_at: AwareDatetime
     expires_at: AwareDatetime | None = Field(
         None,

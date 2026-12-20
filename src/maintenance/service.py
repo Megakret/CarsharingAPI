@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.cars.repository import CarNotFoundError, CarsRepository
-from src.generated.schemas import Car1, CarsMaintenanceResponse, State
+from src.generated.schemas import CarsMaintenanceResponse, Reason, State
 from src.maintenance.repository import MaintenanceConflictError, MaintenanceRepository
 
 FUEL_THRESHOLD_LITRES = 10
@@ -27,29 +27,27 @@ class MaintenanceService:
         )
 
     async def get_maintenance(
-        self, tx: AsyncConnection, *, limit: int, offset: int
+        self,
+        tx: AsyncConnection,
+        *,
+        limit: int,
+        offset: int,
+        is_rented: bool | None = None,
+        model_name: str | None = None,
+        reason: Reason | None = None,
     ) -> CarsMaintenanceResponse:
-        candidates = await self._repository.get_maintenance(
+        cars = await self._repository.get_maintenance(
             tx,
             due_before=datetime.now(timezone.utc) - MAINTENANCE_INTERVAL,
             fuel_threshold=FUEL_THRESHOLD_LITRES,
             battery_threshold=BATTERY_THRESHOLD_PERCENT,
+            is_rented=is_rented,
+            model_name=model_name,
+            reason=reason,
             limit=limit,
             offset=offset,
         )
-        if not candidates:
-            return CarsMaintenanceResponse(cars=[])
-        cars = await self._cars_repository.get_by_ids(
-            tx, [candidate.car_id for candidate in candidates]
-        )
-        cars_by_id = {car.id: car for car in cars}
-        return CarsMaintenanceResponse(
-            cars=[
-                Car1(car=cars_by_id[candidate.car_id], reason=candidate.reason)
-                for candidate in candidates
-                if candidate.car_id in cars_by_id
-            ]
-        )
+        return CarsMaintenanceResponse(cars=cars)
 
     async def update_maintenance(
         self, tx: AsyncConnection, car_id: int, state: State

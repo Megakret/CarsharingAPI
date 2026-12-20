@@ -20,10 +20,12 @@ from src.generated.schemas import (
     DocumentsVerificationStatus,
     DocumentType,
     ErrorResponse,
+    RentHistoryResponse,
     UserLoginRequest,
     UserLoginResponse,
     UserRegisterResponse,
 )
+from src.http import AUTH_RESPONSES, ErrorResponseRoute, Limit, Offset
 from src.tables.tables import UserRole
 from src.users.postgres_repository import PostgresUsersRepository
 from src.users.repository import UsersRepository
@@ -58,6 +60,27 @@ def get_users_service(
 Transaction = Annotated[AsyncConnection, Depends(get_transaction)]
 Service = Annotated[UsersService, Depends(get_users_service)]
 Admin = Annotated[AuthUser, Depends(require_role(UserRole.admin))]
+
+
+async def get_rent_history(
+    current: Annotated[AuthUser, Depends(require_role(UserRole.user))],
+    tx: Transaction,
+    service: Service,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> RentHistoryResponse:
+    return await service.get_rent_history(tx, current.id, limit=limit, offset=offset)
+
+
+router.add_api_route(
+    "/me/rents",
+    get_rent_history,
+    methods=["GET"],
+    operation_id="get_rent_history",
+    response_model=RentHistoryResponse,
+    responses=AUTH_RESPONSES,
+    route_class_override=ErrorResponseRoute,
+)
 
 
 @router.post(

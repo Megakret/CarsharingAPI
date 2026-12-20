@@ -3,7 +3,15 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from src.generated.schemas import BoundingBox, Car, CarModel, CarState, State
+from src.generated.schemas import (
+    BoundingBox,
+    Car,
+    CarModel,
+    CarState,
+    CarWriteRequest,
+    State,
+)
+from src.tables.tables import EnergyType
 
 
 class CarNotFoundError(Exception):
@@ -11,6 +19,10 @@ class CarNotFoundError(Exception):
 
 
 class InvalidCarDataError(ValueError):
+    pass
+
+
+class CarConflictError(Exception):
     pass
 
 
@@ -22,9 +34,36 @@ class VehicleSnapshot:
     is_rented: bool
 
 
+@dataclass(frozen=True)
+class CarDetailsRecord:
+    car: Car
+    energy_type: EnergyType
+    mileage: int | None
+    fuel_reserve: int | None
+    battery_level: int | None
+
+
 class CarsRepository(ABC):
     @abstractmethod
+    async def create(self, tx: AsyncConnection, car: CarWriteRequest) -> int:
+        ...
+
+    @abstractmethod
+    async def update(
+        self, tx: AsyncConnection, car_id: int, car: CarWriteRequest
+    ) -> bool:
+        ...
+
+    @abstractmethod
+    async def archive(self, tx: AsyncConnection, car_id: int) -> None:
+        ...
+
+    @abstractmethod
     async def get_by_id(self, tx: AsyncConnection, car_id: int) -> Car | None:
+        ...
+
+    @abstractmethod
+    async def get_details(self, tx: AsyncConnection, car_id: int) -> CarDetailsRecord | None:
         ...
 
     @abstractmethod

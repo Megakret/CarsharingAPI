@@ -290,12 +290,12 @@ FROM generate_series(1, 15) AS gs;
 -- ---------------------------------------------------------------------------
 -- API-ключи (5): для датчиков и службы ТО
 -- ---------------------------------------------------------------------------
-INSERT INTO api_keys (id, key_hash, name, role, created_at, expires_at, revoked_at) VALUES
-    (1, 'seed_key_hash_sensor_1',       'Датчик №1',         'sensor',      now() - interval '30 days', NULL,                        NULL),
-    (2, 'seed_key_hash_sensor_2',       'Датчик №2',         'sensor',      now() - interval '20 days', NULL,                        now() - interval '5 days'),
-    (3, 'seed_key_hash_maintenance_1',  'Служба ТО',         'maintenance', now() - interval '60 days', NULL,                        NULL),
-    (4, 'seed_key_hash_maintenance_2',  'Служба ТО (срочный)', 'maintenance', now() - interval '10 days', now() + interval '90 days', NULL),
-    (5, 'seed_key_hash_sensor_3',       'Датчик №3',         'sensor',      now() - interval '40 days', now() + interval '30 days', NULL);
+INSERT INTO api_keys (id, key_hash, name, role, vehicle_id, created_at, expires_at, revoked_at) VALUES
+    (1, 'seed_key_hash_sensor_1',       'Датчик №1',         'sensor',      1,    now() - interval '30 days', NULL,                        NULL),
+    (2, 'seed_key_hash_sensor_2',       'Датчик №2',         'sensor',      2,    now() - interval '20 days', NULL,                        now() - interval '5 days'),
+    (3, 'seed_key_hash_maintenance_1',  'Служба ТО',         'maintenance', NULL, now() - interval '60 days', NULL,                        NULL),
+    (4, 'seed_key_hash_maintenance_2',  'Служба ТО (срочный)', 'maintenance', NULL, now() - interval '10 days', now() + interval '90 days', NULL),
+    (5, 'seed_key_hash_sensor_3',       'Датчик №3',         'sensor',      3,    now() - interval '40 days', now() + interval '30 days', NULL);
 
 -- ---------------------------------------------------------------------------
 -- Команды автомобилям (20)

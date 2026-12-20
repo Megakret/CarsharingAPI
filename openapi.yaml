@@ -372,6 +372,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /users/me/rents:
+    get:
+      summary: История завершённых поездок пользователя
+      description: >-
+        Возвращает завершённые поездки пользователя из JWT-токена.
+        Список отсортирован по времени окончания от новых к старым,
+        при совпадении времени — по убыванию идентификатора аренды.
+      operationId: get_rent_history
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Страница истории завершённых поездок
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentHistoryResponse'
+        '401':
+          description: Пользователь не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Требуется роль пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /cars:
+    post:
+      summary: Добавить автомобиль
+      operationId: create_car
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarWriteRequest'
+      responses:
+        '201':
+          description: Автомобиль добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarPostResponse'
+        '401':
+          $ref: '#/components/responses/CarAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CarAdminForbidden'
+        '409':
+          $ref: '#/components/responses/CarRegistrationConflict'
+        '422':
+          $ref: '#/components/responses/CarWriteValidationError'
+        '500':
+          $ref: '#/components/responses/CarServerError'
   /cars/nearby:
     post:
       summary: Пользователь получает список ближайших автомобиля
@@ -436,8 +520,9 @@ paths:
     get:
       summary: 'Автомобиль по идентификатору'
       description: >-
-        Возвращает марку, модель, стартовую стоимость в рублях и ручной признак
-        экстренного ремонта require_repair. Чтение данных автомобиля не изменяет флаг.
+        Возвращает данные автомобиля и пробег. Для автомобиля с ДВС показывает
+        запас топлива, для электромобиля — заряд батареи, для гибрида — оба показателя.
+        Применимые показатели, по которым ещё нет данных, возвращаются со значением null.
       parameters:
         - name: car_id
           in: path
@@ -453,7 +538,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Car'
+                $ref: '#/components/schemas/CarDetails'
         '404':
           description: Автомобиль не найден
           content:
@@ -472,6 +557,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: Изменить автомобиль
+      description: >-
+        Заменяет госномер и модель автомобиля. При смене типа двигателя
+        сбрасывает сохранённые показания, несовместимые с новой моделью.
+      operationId: update_car
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CarId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarWriteRequest'
+      responses:
+        '204':
+          description: Автомобиль изменён
+        '401':
+          $ref: '#/components/responses/CarAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CarAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CarNotFound'
+        '409':
+          $ref: '#/components/responses/CarRegistrationConflict'
+        '422':
+          $ref: '#/components/responses/CarWriteValidationError'
+        '500':
+          $ref: '#/components/responses/CarServerError'
+    delete:
+      summary: Удалить автомобиль из автопарка
+      description: >-
+        Убирает автомобиль из автопарка с сохранением истории поездок.
+        Автомобиль на ТО или с незавершённой арендой удалить нельзя.
+        Госномер остаётся закреплён за автомобилем после удаления.
+      operationId: delete_car
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CarId'
+      responses:
+        '204':
+          description: Автомобиль удалён из автопарка
+        '401':
+          $ref: '#/components/responses/CarAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CarAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CarNotFound'
+        '409':
+          description: Автомобиль находится на ТО или в аренде
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/CarWriteValidationError'
+        '500':
+          $ref: '#/components/responses/CarServerError'
+  #TODO: Разобраться, как работает ЮКасса, чтобы понять, что возвращать здесь
   /cars/{car_id}/rents/start:
     post:
       summary: 'Начать аренду автомобиля'
@@ -685,7 +832,8 @@ paths:
       security:
         - apiKeyAuth: []
       description: >-
-        Вызывается датчиками автомобиля. Сохраняет первые показания или обновляет
+        Доступно датчику только для привязанного к его ключу автомобиля.
+        Сохраняет первые показания или обновляет
         существующие. Пробег не может уменьшаться. Для электромобиля нельзя указать
         топливо, для автомобиля с ДВС — заряд батареи. Отсутствующие необязательные
         поля сохраняют прежние показания, явный null очищает значение. Если истории
@@ -709,7 +857,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Только датчик может изменить состояние машины
+          description: Требуется ключ датчика, привязанный к указанному автомобилю
           content:
             application/json:
               schema:
@@ -741,7 +889,7 @@ paths:
   /cars/{car_id}/commands:
     get:
       summary: 'Получить команды для автомобиля'
-      description: 'Датчик автомобиля запрашивает команды на выполнение'
+      description: Датчик получает команды только для привязанного к его ключу автомобиля.
       security:
         - apiKeyAuth: []
       parameters:
@@ -767,7 +915,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Только датчик может получить команды автомобиля
+          description: Требуется ключ датчика, привязанный к указанному автомобилю
           content:
             application/json:
               schema:
@@ -793,7 +941,7 @@ paths:
   /cars/{car_id}/commands/{command_id}/ack:
     post:
       summary: 'Подтвердить выполнение команды'
-      description: 'Датчик автомобиля сообщает результат выполнения команды'
+      description: Датчик подтверждает выполнение команд только для привязанного к его ключу автомобиля.
       security:
         - apiKeyAuth: []
       parameters:
@@ -822,7 +970,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Только датчик может подтвердить выполнение команды
+          description: Требуется ключ датчика, привязанный к указанному автомобилю
           content:
             application/json:
               schema:
@@ -863,7 +1011,28 @@ paths:
         365 дней после завершенного on_maintenance; если завершенного ТО не было —
         от первой записи истории. Результат вычисления не сохраняется во флаге.
         При нескольких причинах приоритет у maintenance; refuel также обозначает зарядку.
+        Фильтр по причине использует причину, которая возвращается в ответе.
       parameters:
+        - name: is_rented
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Фильтр по наличию незавершённой аренды
+        - name: model_name
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          description: Поиск по части названия модели без учёта регистра
+        - name: reason
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Reason'
+          description: Причина обслуживания
         - name: limit
           in: query
           required: false
@@ -1563,7 +1732,10 @@ paths:
       summary: 'Выдать API ключ'
       security:
         - bearerAuth: []
-      description: 'Ключ возвращается только один раз при создании'
+      description: >-
+        Ключ возвращается только при создании. Для роли sensor требуется car_id
+        существующего автомобиля. Для одного автомобиля можно выдать несколько
+        ключей датчика. Ключ службы ТО выдаётся без привязки к автомобилю.
       operationId: create_api_key
       responses:
         '201':
@@ -1574,6 +1746,12 @@ paths:
                 $ref: '#/components/schemas/ApiKeyCreateResponse'
         '403':
           description: У пользователя нет прав управлять API ключами
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Автомобиль не найден
           content:
             application/json:
               schema:
@@ -1639,6 +1817,52 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 security: []
 components:
+  parameters:
+    CarId:
+      name: car_id
+      in: path
+      required: true
+      description: Идентификатор автомобиля
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    CarAdminUnauthorized:
+      description: Пользователь не авторизован
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarAdminForbidden:
+      description: Требуется роль администратора
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarNotFound:
+      description: Автомобиль не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarRegistrationConflict:
+      description: Автомобиль с таким госномером уже существует
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarWriteValidationError:
+      description: Ошибка валидации запроса или неизвестная модель
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CarServerError:
+      description: Ошибка сервера
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   links: {}
   callbacks: {}
   securitySchemes:
@@ -1913,6 +2137,122 @@ components:
         require_repair:
           type: boolean
           description: Ручной признак необходимости экстренного ремонта
+    CarDetails:
+      allOf:
+        - $ref: '#/components/schemas/Car'
+        - type: object
+          required: [mileage]
+          properties:
+            mileage:
+              type: integer
+              minimum: 0
+              nullable: true
+              description: Пробег автомобиля в километрах
+            fuel_reserve:
+              type: integer
+              minimum: 0
+              maximum: 100
+              nullable: true
+              description: Запас топлива в литрах для автомобиля с ДВС или гибрида
+            battery_level:
+              type: integer
+              minimum: 0
+              maximum: 100
+              nullable: true
+              description: Заряд батареи в процентах для электромобиля или гибрида
+    CarWriteRequest:
+      type: object
+      additionalProperties: false
+      required: [model_id, registration_number]
+      properties:
+        model_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: Идентификатор существующей модели
+        registration_number:
+          type: string
+          minLength: 1
+          maxLength: 9
+          pattern: '^\S+$'
+          description: Госномер автомобиля
+    CarPostResponse:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          description: Идентификатор созданного автомобиля
+    RentHistoryCar:
+      type: object
+      required: [id, brand, model_name]
+      properties:
+        id:
+          type: integer
+          description: Идентификатор автомобиля
+        brand:
+          type: string
+          description: Марка автомобиля
+        model_name:
+          type: string
+          description: Модель автомобиля
+    RentHistoryRate:
+      type: object
+      required: [id, name, billing_unit, cost_per_unit]
+      properties:
+        id:
+          type: integer
+          description: Идентификатор тарифа
+        name:
+          type: string
+          description: Название тарифа
+        billing_unit:
+          $ref: '#/components/schemas/BillingUnit'
+        cost_per_unit:
+          type: number
+          description: Стоимость единицы тарификации в копейках
+    CompletedRent:
+      type: object
+      required: [rent_id, start_time, end_time, car, rate, default_price, total_price]
+      properties:
+        rent_id:
+          type: integer
+          format: int64
+          description: Идентификатор аренды
+        start_time:
+          type: string
+          format: date-time
+          description: Время начала аренды с временной зоной
+        end_time:
+          type: string
+          format: date-time
+          description: Время окончания аренды с временной зоной
+        car:
+          $ref: '#/components/schemas/RentHistoryCar'
+        rate:
+          $ref: '#/components/schemas/RentHistoryRate'
+        default_price:
+          type: number
+          minimum: 0
+          description: Стартовая стоимость, сохранённая в записи аренды, в рублях
+        total_price:
+          type: number
+          minimum: 0
+          description: >-
+            Итоговая стоимость в рублях. К стартовой стоимости прибавляется
+            произведение цены из связанного тарифа на фактическую длительность
+            в единицах тарификации, включая дробную часть. Результат округляется
+            до копейки, половина копейки округляется вверх.
+    RentHistoryResponse:
+      type: object
+      required: [rents]
+      properties:
+        rents:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompletedRent'
     RentStartRequest:
       type: object
       required:
@@ -2061,6 +2401,10 @@ components:
         require_repair:
           type: boolean
           description: Требуется экстренный ремонт
+    Reason:
+      type: string
+      enum: [maintenance, refuel]
+      description: Причина, по которой автомобиль требует обслуживания
     CarsMaintenanceResponse:
       type: object
       required:
@@ -2074,13 +2418,15 @@ components:
             required:
               - car
               - reason
+              - is_rented
             properties:
               car:
                 $ref: '#/components/schemas/Car'
               reason:
-                type: string
-                enum: [maintenance, refuel]
-                description: Причина, по которой автомобиль требует обслуживания
+                $ref: '#/components/schemas/Reason'
+              is_rented:
+                type: boolean
+                description: У автомобиля есть незавершённая аренда
     ApiKey:
       type: object
       required:
@@ -2101,6 +2447,10 @@ components:
           type: string
           enum: [maintenance, sensor]
           description: Роль, для которой выдан ключ
+        car_id:
+          type: integer
+          nullable: true
+          description: Автомобиль, к которому привязан ключ датчика
         is_active:
           type: boolean
           description: Активен ли ключ
@@ -2121,6 +2471,20 @@ components:
       required:
         - name
         - role
+      oneOf:
+        - required: [car_id]
+          properties:
+            role:
+              enum: [sensor]
+            car_id:
+              type: integer
+        - properties:
+            role:
+              enum: [maintenance]
+            car_id:
+              type: integer
+              nullable: true
+              enum: [null]
       properties:
         name:
           type: string
@@ -2130,6 +2494,13 @@ components:
           type: string
           enum: [maintenance, sensor]
           description: Роль, для которой выдается ключ
+        car_id:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          nullable: true
+          description: Идентификатор автомобиля для ключа sensor
         expires_at:
           type: string
           format: date-time
@@ -2154,6 +2525,10 @@ components:
         role:
           type: string
           enum: [maintenance, sensor]
+        car_id:
+          type: integer
+          nullable: true
+          description: Автомобиль, к которому привязан ключ датчика
         created_at:
           type: string
           format: date-time

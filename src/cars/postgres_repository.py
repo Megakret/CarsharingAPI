@@ -1,17 +1,17 @@
+from decimal import Decimal
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import case, exists, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import Select
 from sqlalchemy.sql.selectable import Exists, ScalarSelect
 
 from src.cars.repository import (
+    CarDetailsRecord,
     CarsRepository,
-    InvalidCarDataError,
     VehicleSnapshot,
 )
 from src.generated.schemas import (
@@ -19,10 +19,12 @@ from src.generated.schemas import (
     Car,
     CarModel,
     CarState,
+    CarWriteRequest,
     Coordinates,
     State,
 )
 from src.tables.tables import (
+    EnergyType,
     models,
     rent_sessions,
     vehicles,
@@ -46,24 +48,28 @@ def _current_status() -> ScalarSelect[Any]:
     )
 
 
-def _active_rent() -> Exists:
+def has_active_rent() -> Exists:
     return exists().where(
         rent_sessions.c.vehicle_id == vehicles.c.id,
         rent_sessions.c.end_time.is_(None),
     )
 
 
-def _car_query() -> Select[Any]:
-    return select(
-        vehicles.c.id,
-        models.c.base_price.label("start_cost"),
-        models.c.brand,
-        models.c.name.label("model_name"),
-        vehicles.c.require_repair,
-    ).join(models, models.c.id == vehicles.c.model_id)
+def select_cars() -> Select[int, Decimal, str, str, bool]:
+    return (
+        select(
+            vehicles.c.id,
+            models.c.base_price.label("start_cost"),
+            models.c.brand,
+            models.c.name.label("model_name"),
+            vehicles.c.require_repair,
+        )
+        .join(models, models.c.id == vehicles.c.model_id)
+        .where(vehicles.c.deleted_at.is_(None))
+    )
 
 
-def _car(row: RowMapping) -> Car:
+def car_from_row(row: RowMapping) -> Car:
     return Car(
         id=row["id"],
         start_cost=row["start_cost"],
@@ -74,18 +80,91 @@ def _car(row: RowMapping) -> Car:
 
 
 class PostgresCarsRepository(CarsRepository):
+    async def create(self, tx: AsyncConnection, car: CarWriteRequest) -> int:
+        statement = (
+            insert(vehicles)
+            .values(model_id=car.model_id, registration_number=car.registration_number)
+            .returning(vehicles.c.id)
+        )
+        result = await tx.execute(statement)
+        return result.scalar_one()
+
+    async def update(
+        self, tx: AsyncConnection, car_id: int, car: CarWriteRequest
+    ) -> bool:
+        statement = (
+            update(vehicles)
+            .where(vehicles.c.id == car_id, vehicles.c.deleted_at.is_(None))
+            .values(model_id=car.model_id, registration_number=car.registration_number)
+            .returning(vehicles.c.id)
+        )
+        result = await tx.execute(statement)
+        if result.scalar_one_or_none() is None:
+            return False
+
+        # При смене модели сбрасываем только показания, несовместимые с новым двигателем.
+        is_electric = models.c.energy_type == EnergyType.electric
+        is_fuel = models.c.energy_type == EnergyType.fuel
+        await tx.execute(
+            update(vehicle_states)
+            .where(
+                vehicle_states.c.vehicle_id == car_id,
+                vehicles.c.id == vehicle_states.c.vehicle_id,
+                models.c.id == vehicles.c.model_id,
+                or_(
+                    is_electric & vehicle_states.c.fuel_level.is_not(None),
+                    is_fuel & vehicle_states.c.battery_level.is_not(None),
+                ),
+            )
+            .values(
+                fuel_level=case((is_electric, None), else_=vehicle_states.c.fuel_level),
+                battery_level=case((is_fuel, None), else_=vehicle_states.c.battery_level),
+            )
+        )
+        return True
+
+    async def archive(self, tx: AsyncConnection, car_id: int) -> None:
+        await tx.execute(
+            update(vehicles)
+            .where(vehicles.c.id == car_id)
+            .values(deleted_at=func.statement_timestamp())
+        )
+
     async def get_by_id(self, tx: AsyncConnection, car_id: int) -> Car | None:
-        result = await tx.execute(_car_query().where(vehicles.c.id == car_id))
+        result = await tx.execute(select_cars().where(vehicles.c.id == car_id))
         row = result.mappings().one_or_none()
-        return _car(row) if row is not None else None
+        return car_from_row(row) if row is not None else None
+
+    async def get_details(self, tx: AsyncConnection, car_id: int) -> CarDetailsRecord | None:
+        statement = (
+            select_cars()
+            .add_columns(
+                models.c.energy_type,
+                vehicle_states.c.mileage,
+                vehicle_states.c.fuel_level,
+                vehicle_states.c.battery_level,
+            )
+            .outerjoin(vehicle_states, vehicle_states.c.vehicle_id == vehicles.c.id)
+            .where(vehicles.c.id == car_id)
+        )
+        row = (await tx.execute(statement)).mappings().one_or_none()
+        if row is None:
+            return None
+        return CarDetailsRecord(
+            car=car_from_row(row),
+            energy_type=EnergyType(row["energy_type"]),
+            mileage=row["mileage"],
+            fuel_reserve=row["fuel_level"],
+            battery_level=row["battery_level"],
+        )
 
     async def get_by_ids(
         self, tx: AsyncConnection, car_ids: list[int]
     ) -> list[Car]:
         if not car_ids:
             return []
-        result = await tx.execute(_car_query().where(vehicles.c.id.in_(car_ids)))
-        return [_car(row) for row in result.mappings()]
+        result = await tx.execute(select_cars().where(vehicles.c.id.in_(car_ids)))
+        return [car_from_row(row) for row in result.mappings()]
 
     async def get_nearby(
         self,
@@ -108,7 +187,7 @@ class PostgresCarsRepository(CarsRepository):
         )
         distance = func.acos(func.least(1.0, func.greatest(-1.0, cosine)))
         query = (
-            _car_query()
+            select_cars()
             .add_columns(vehicle_states.c.latitude, vehicle_states.c.longitude)
             .join(vehicle_states, vehicle_states.c.vehicle_id == vehicles.c.id)
             .where(
@@ -117,7 +196,7 @@ class PostgresCarsRepository(CarsRepository):
                 vehicle_states.c.longitude >= bounding_box.min_longitude,
                 vehicle_states.c.longitude <= bounding_box.max_longitude,
                 _current_status() == State.available.value,
-                ~_active_rent(),
+                ~has_active_rent(),
             )
             .order_by(distance, vehicles.c.id)
             .limit(limit)
@@ -128,7 +207,7 @@ class PostgresCarsRepository(CarsRepository):
         result = await tx.execute(query)
         return [
             CarModel(
-                car=_car(row),
+                car=car_from_row(row),
                 coordinates=Coordinates(
                     latitude=row["latitude"], longitude=row["longitude"]
                 ),
@@ -141,7 +220,7 @@ class PostgresCarsRepository(CarsRepository):
     ) -> VehicleSnapshot | None:
         locked_id = await tx.execute(
             select(vehicles.c.id)
-            .where(vehicles.c.id == car_id)
+            .where(vehicles.c.id == car_id, vehicles.c.deleted_at.is_(None))
             .with_for_update()
         )
         if locked_id.scalar_one_or_none() is None:
@@ -152,7 +231,7 @@ class PostgresCarsRepository(CarsRepository):
                 models.c.energy_type,
                 vehicle_states.c.mileage,
                 _current_status().label("current_status"),
-                _active_rent().label("is_rented"),
+                has_active_rent().label("is_rented"),
             )
             .select_from(vehicles)
             .join(models, models.c.id == vehicles.c.model_id)
@@ -188,18 +267,13 @@ class PostgresCarsRepository(CarsRepository):
         if "battery_level" in state.model_fields_set:
             values["battery_level"] = state.battery_level
         statement = pg_insert(vehicle_states).values(**values)
-        try:
-            await tx.execute(
-                statement.on_conflict_do_update(
-                    index_elements=[vehicle_states.c.vehicle_id],
-                    set_={
-                        name: statement.excluded[name]
-                        for name in values
-                        if name != "vehicle_id"
-                    },
-                )
+        await tx.execute(
+            statement.on_conflict_do_update(
+                index_elements=[vehicle_states.c.vehicle_id],
+                set_={
+                    name: statement.excluded[name]
+                    for name in values
+                    if name != "vehicle_id"
+                },
             )
-        except DBAPIError as exc:
-            if getattr(exc.orig, "sqlstate", None) == "P0001":
-                raise InvalidCarDataError(str(exc.orig).splitlines()[0]) from exc
-            raise
+        )

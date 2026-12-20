@@ -1,17 +1,22 @@
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.cars.repository import (
+    CarConflictError,
     CarNotFoundError,
     CarsRepository,
     InvalidCarDataError,
 )
 from src.generated.schemas import (
     BoundingBox,
-    Car,
+    CarDetails,
+    CarPostResponse,
     CarState,
+    CarWriteRequest,
     NearbyCarsResponse,
+    State,
 )
 from src.maintenance.service import MaintenanceService
+from src.tables.tables import EnergyType
 
 
 class CarsService:
@@ -21,11 +26,35 @@ class CarsService:
         self._repository = repository
         self._maintenance = maintenance
 
-    async def get_car(self, tx: AsyncConnection, car_id: int) -> Car:
-        car = await self._repository.get_by_id(tx, car_id)
-        if car is None:
+    async def create_car(self, tx: AsyncConnection, car: CarWriteRequest) -> CarPostResponse:
+        return CarPostResponse(id=await self._repository.create(tx, car))
+
+    async def update_car(
+        self, tx: AsyncConnection, car_id: int, car: CarWriteRequest
+    ) -> None:
+        if not await self._repository.update(tx, car_id, car):
             raise CarNotFoundError("Автомобиль не найден")
-        return car
+
+    async def delete_car(self, tx: AsyncConnection, car_id: int) -> None:
+        vehicle = await self._repository.get_for_update(tx, car_id)
+        if vehicle is None:
+            raise CarNotFoundError("Автомобиль не найден")
+        if vehicle.is_rented:
+            raise CarConflictError("Арендованный автомобиль нельзя удалить")
+        if vehicle.status is State.on_maintenance:
+            raise CarConflictError("Автомобиль на ТО нельзя удалить")
+        await self._repository.archive(tx, car_id)
+
+    async def get_car(self, tx: AsyncConnection, car_id: int) -> CarDetails:
+        record = await self._repository.get_details(tx, car_id)
+        if record is None:
+            raise CarNotFoundError("Автомобиль не найден")
+        details = CarDetails(**record.car.model_dump(), mileage=record.mileage)
+        if record.energy_type in (EnergyType.fuel, EnergyType.hybrid):
+            details.fuel_reserve = record.fuel_reserve
+        if record.energy_type in (EnergyType.electric, EnergyType.hybrid):
+            details.battery_level = record.battery_level
+        return details
 
     async def get_nearby(
         self,

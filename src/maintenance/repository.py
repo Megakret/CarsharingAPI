@@ -34,6 +34,10 @@ class MaintenanceRepository(ABC):
         ...
 
     @abstractmethod
+    async def refresh_maintenance_view(self, tx: AsyncConnection) -> None:
+        """Пересчитать MV списка ТО (CONCURRENTLY, на autocommit-соединении)."""
+
+    @abstractmethod
     async def get_maintenance(
         self,
         tx: AsyncConnection,

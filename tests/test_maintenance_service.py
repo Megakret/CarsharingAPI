@@ -220,6 +220,11 @@ class MaintenanceServiceTests(unittest.IsolatedAsyncioTestCase):
         self.repository.set_repair_requirement.assert_awaited_once_with(self.tx, 7, True)
         self.repository.save_status.assert_not_awaited()
 
+    async def test_refresh_delegates_to_repository(self) -> None:
+        await self.service.refresh_maintenance_view(self.tx)
+
+        self.repository.refresh_maintenance_view.assert_awaited_once_with(self.tx)
+
     async def test_manual_repair_flag_rejects_missing_car(self) -> None:
         self.cars_repository.get_for_update.return_value = None
 

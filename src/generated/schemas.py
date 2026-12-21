@@ -130,7 +130,7 @@ class Rate(BaseModel):
         default=None, gt=0, strict=True, description='Идентификатор тарифа'
     )
     billing_unit: BillingUnit
-    cost_per_unit: float = Field(
+    cost_per_unit: int = Field(
         ..., description='Стоимость за единицу тарификации в копейках'
     )
     is_active: bool
@@ -195,7 +195,7 @@ class RentHistoryRate(BaseModel):
     id: int = Field(..., description='Идентификатор тарифа')
     name: str = Field(..., description='Название тарифа')
     billing_unit: BillingUnit
-    cost_per_unit: float = Field(
+    cost_per_unit: int = Field(
         ..., description='Стоимость единицы тарификации в копейках'
     )
 
@@ -218,9 +218,10 @@ class CompletedRent(BaseModel):
         ge=0,
         description=(
             'Итоговая стоимость в рублях. К стартовой стоимости прибавляется '
-            'произведение цены из связанного тарифа на фактическую длительность '
-            'в единицах тарификации, включая дробную часть. Результат округляется '
-            'до копейки, половина копейки округляется вверх.'
+            'произведение цены из связанного тарифа (в копейках) на фактическую '
+            'длительность в единицах тарификации, включая дробную часть, делённое '
+            'на 100. Результат округляется до копейки, половина копейки '
+            'округляется вверх.'
         ),
     )
 

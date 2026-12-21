@@ -440,3 +440,20 @@ vehicle_status_history = Table(
         name="active_after_from",
     ),
 )
+
+# Материализованное представление и прочие отчёты живут в отдельной metadata,
+# чтобы alembic/env.py (target_metadata = metadata) не пытался создать их как
+# обычные таблицы при create_all.
+report_metadata = MetaData()
+
+cars_requiring_maintenance_mv = Table(
+    "cars_requiring_maintenance_mv",
+    report_metadata,
+    Column("id", Integer),
+    Column("start_cost", Numeric(10, 2)),
+    Column("brand", String(50)),
+    Column("model_name", String(50)),
+    Column("require_repair", Boolean),
+    Column("reason", String(32)),
+    Column("is_rented", Boolean),
+)

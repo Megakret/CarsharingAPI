@@ -16,6 +16,7 @@ from src.generated.schemas import (
     RentHistoryResponse,
     Status,
 )
+from src.money import rubles_to_kopecks
 from src.tables.tables import DocumentStatus, UserRole
 from src.users.repository import CompletedRentRecord, UsersRepository
 
@@ -83,7 +84,7 @@ class UsersService:
                         id=row.rate_id,
                         name=row.rate_name,
                         billing_unit=row.billing_unit,
-                        cost_per_unit=float(row.cost_per_unit),
+                        cost_per_unit=rubles_to_kopecks(row.cost_per_unit),
                     ),
                     car=row.car,
                     total_price=float(_total_price(row)),
@@ -227,8 +228,9 @@ def _total_price(rent: CompletedRentRecord) -> Decimal:
     microsecond = timedelta(microseconds=1)
     elapsed = duration // microsecond
     billing_unit = _BILLING_DURATIONS[rent.billing_unit] // microsecond
-    total_kopecks = rent.default_price * 100 + rent.cost_per_unit * elapsed / billing_unit
-    return total_kopecks.quantize(Decimal("1"), rounding=ROUND_HALF_UP) / 100
+    # В БД обе цены в рублях Numeric(10,2); считаем в Decimal без float.
+    total = rent.default_price + rent.cost_per_unit * elapsed / billing_unit
+    return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _to_status(value: DocumentStatus | None) -> Status:

@@ -1,5 +1,5 @@
 # CarsharingAPI
-This is an API for carsharing service - course project for "Database" discipline.
+Это API для сервиса каршеринга - курсовой проект по дисциплине "Базы данных".
 
 ## Запуск в Docker Compose
 

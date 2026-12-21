@@ -61,6 +61,7 @@ class ErrorResponseRoute(APIRoute):
             if response_started:
                 raise
             logger.error("Ошибка доступа к базе данных (%s)", type(exc).__name__)
+            logger.error(exc)
             response = JSONResponse(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 content=ErrorResponse(

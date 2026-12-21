@@ -19,7 +19,7 @@ from src.tables.tables import (
 
 class AuditTriggersTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        engine = create_async_engine(SETTINGS.database_url)
+        engine = create_async_engine(SETTINGS.migration_url)
         self.addAsyncCleanup(engine.dispose)
         self.tx = await engine.connect()
         self.addAsyncCleanup(self.tx.close)

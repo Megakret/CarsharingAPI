@@ -75,7 +75,7 @@ def generate_records(count: int):
 
 
 async def load() -> dict[str, int]:
-    engine = create_async_engine(SETTINGS.database_url, pool_pre_ping=True)
+    engine = create_async_engine(SETTINGS.migration_url, pool_pre_ping=True)
     try:
         valid: list[UserSeed] = []
         validation_errors = 0

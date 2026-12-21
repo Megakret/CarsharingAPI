@@ -42,7 +42,7 @@ class UsersServiceTests(unittest.IsolatedAsyncioTestCase):
         SETTINGS.uploads_dir = self._tempdir.name
         # Свежий engine на каждый тест: IsolatedAsyncioTestCase создаёт новый
         # event loop, поэтому глобальный пул переиспользовать нельзя.
-        self._engine = create_async_engine(SETTINGS.database_url, pool_pre_ping=True)
+        self._engine = create_async_engine(SETTINGS.migration_url, pool_pre_ping=True)
         self.service = UsersService(PostgresUsersRepository())
 
     async def asyncTearDown(self) -> None:

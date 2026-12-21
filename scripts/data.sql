@@ -33,7 +33,7 @@
 --
 -- Скрипт идемпотентен: сначала очищает таблицы (TRUNCATE ... RESTART
 -- IDENTITY CASCADE), в конце поднимает identity-последовательности до max(id).
--- Запуск: psql "$DATABASE_URL" -f scripts/data.sql
+-- Запуск: psql "$MIGRATION_DATABASE_URL" -f scripts/data.sql
 -- ============================================================================
 
 BEGIN;

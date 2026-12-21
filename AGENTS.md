@@ -19,9 +19,10 @@ Carsharing API — учебный backend-проект для сервиса к�
 ├── uv.lock
 ├── alembic.ini               # конфиг Alembic (без URL БД)
 ├── alembic/                  # миграции
-├── docker-compose.yml        # PostgreSQL 18 + pgAdmin
-├── pgadmin/
-│   └── servers.json          # преднастроенное подключение pgAdmin к postgres
+├── Dockerfile                # образ API на Python 3.14
+├── docker-compose.yml        # API, миграции, PostgreSQL 18 и pgAdmin
+├── docker/
+│   └── pgadmin-servers.json  # преднастроенное подключение pgAdmin к postgres
 ├── src/
 │   ├── main.py               # создание FastAPI-приложения, подключение роутеров, lifespan
 │   ├── database.py           # AsyncEngine и пул соединений
@@ -89,7 +90,7 @@ HTTP-запрос → router.py (открывает tx) → service.py → repos
 4. **Схемы:** брать из `src.generated.schemas`; не дублировать их в доменных пакетах.
 5. **Контракт API:** при реализации ручек сверяться с `openapi.yaml` (пути, методы, query/path/body, статусы ответов и модели). Ошибки в роутере — через `HTTPException`; для 422 использовать `status.HTTP_422_UNPROCESSABLE_CONTENT` (в текущей версии Starlette константа `HTTP_422_UNPROCESSABLE_ENTITY` устарела и даёт предупреждение).
 6. **Настройки и секреты:** только через `SETTINGS`/переменные окружения; `.env` не коммитить и не выводить в логи/ответы.
-7. **Типизация и стиль:** Python 3.10, современные аннотации (`X | None`, `list[...]`), код должен проходить диагностику Pyright без ошибок.
+7. **Типизация и стиль:** Python 3.14, современные аннотации (`X | None`, `list[...]`), код должен проходить диагностику Pyright без ошибок.
 
 ## Частые команды
 
@@ -102,8 +103,8 @@ uv run fastapi dev src/main.py
 # или через entrypoint из pyproject.toml
 uv run fastapi dev
 
-# поднять PostgreSQL и pgAdmin
-docker compose up -d
+# поднять API, PostgreSQL и pgAdmin, применив миграции при запуске
+docker compose up -d --build
 
 # миграции (из корня проекта)
 alembic revision --autogenerate -m "init"

@@ -1,3 +1,7 @@
+x-api-image: &api-image
+  image: carsharing-api:local
+  build: .
+
 services:
   postgres:
     build: ./docker/postgres
@@ -11,7 +15,7 @@ services:
         "-c",
         "shared_preload_libraries=pg_cron",
         "-c",
-        "cron.database_name=carsharing",
+        "cron.database_name=${POSTGRES_DB:-carsharing}",
       ]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -27,11 +31,39 @@ services:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-carsharing}",
+          "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"",
         ]
       interval: 5s
       timeout: 5s
       retries: 5
+
+  migrate:
+    <<: *api-image
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${COMPOSE_MIGRATION_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-carsharing}}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+      JWT_SECRET: unused-by-alembic
+
+  api:
+    <<: *api-image
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://carsharing_app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-carsharing}}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_EXPIRES_MINUTES: ${JWT_EXPIRES_MINUTES:-1440}
+      UPLOADS_DIR: /app/uploads
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads_data:/app/uploads
 
   pgadmin:
     image: dpage/pgadmin4:9
@@ -47,8 +79,9 @@ services:
       - "5050:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
-      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - ./docker/pgadmin-servers.json:/pgadmin4/servers.json:ro
 
 volumes:
   postgres_data:
   pgadmin_data:
+  uploads_data:

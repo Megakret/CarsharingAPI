@@ -28,6 +28,8 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    func,
+    text,
 )
 
 from src.tables.geo import POINT_GEOGRAPHY, POLYGON_GEOGRAPHY
@@ -438,6 +440,60 @@ vehicle_status_history = Table(
     CheckConstraint(
         "active_to IS NULL OR active_to >= active_from",
         name="active_after_from",
+    ),
+)
+
+# Типизированный аудит изменений vehicles и parking_lots (без FK: запись
+# аудита сохраняется и после удаления объекта).
+vehicle_audit = Table(
+    "vehicle_audit",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("vehicle_id", Integer, nullable=False),
+    Column("op", String(10), nullable=False),
+    Column(
+        "changed_at",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    ),
+    Column("changed_by", Text, nullable=False, server_default=text("CURRENT_USER")),
+    Column("old_registration_number", String(9), nullable=True),
+    Column("new_registration_number", String(9), nullable=True),
+    Column("old_model_id", Integer, nullable=True),
+    Column("new_model_id", Integer, nullable=True),
+    Column("old_require_repair", Boolean, nullable=True),
+    Column("new_require_repair", Boolean, nullable=True),
+    Column("old_deleted_at", DateTime(timezone=True), nullable=True),
+    Column("new_deleted_at", DateTime(timezone=True), nullable=True),
+    CheckConstraint(
+        "op IN ('INSERT', 'UPDATE', 'DELETE')",
+        name="op_valid",
+    ),
+)
+
+parking_audit = Table(
+    "parking_audit",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("parking_id", BigInteger, nullable=False),
+    Column("op", String(10), nullable=False),
+    Column(
+        "changed_at",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    ),
+    Column("changed_by", Text, nullable=False, server_default=text("CURRENT_USER")),
+    Column("old_name", String(255), nullable=True),
+    Column("new_name", String(255), nullable=True),
+    Column("old_address", Text, nullable=True),
+    Column("new_address", Text, nullable=True),
+    Column("old_boundary", POLYGON_GEOGRAPHY, nullable=True),
+    Column("new_boundary", POLYGON_GEOGRAPHY, nullable=True),
+    CheckConstraint(
+        "op IN ('INSERT', 'UPDATE', 'DELETE')",
+        name="op_valid",
     ),
 )
 

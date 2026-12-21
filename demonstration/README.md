@@ -17,13 +17,12 @@
 
 ## Запуск
 
-Нужен поднятый бэкенд и засеянная БД:
+Подготовьте `.env` по [инструкции запуска](../README.md#запуск-в-docker-compose).
+Поднимите бэкенд и загрузите демонстрационные данные.
 
 ```sh
-docker compose up -d                # PostgreSQL + pgAdmin
-alembic upgrade head                # миграции
-psql "$MIGRATION_DATABASE_URL" -f scripts/data.sql   # тестовые данные
-uv run fastapi dev                  # API на http://localhost:8000
+docker compose up -d --build
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/data.sql
 ```
 
 Затем запустить демо:

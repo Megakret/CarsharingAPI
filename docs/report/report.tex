@@ -1,79 +1,148 @@
-% ============================================================================
-% Пояснительная записка к курсовой работе по дисциплине «Базы данных»
-% Тема: «Сервис каршеринга (Carsharing API)»
-% Оформление по ГОСТ 7.32-2017.
-%
-% Компиляция (pdfLaTeX, два прохода для содержания и ссылок):
-%   pdflatex report.tex && pdflatex report.tex
-%
-% Шрифт Times New Roman обеспечивается пакетом newtxtext/newtxmath.
-% Если пакеты newtx* не установлены — удалите две соответствующие строки
-% (тогда будет использован шрифт Computer Modern).
-% ============================================================================
+% !TeX program = xelatex
+% Сборка из docs/report: xelatex report.tex (три прохода для ссылок и счетчиков).
+% Оформление: ГОСТ 7.32-2017, раздел 6.
+\documentclass[a4paper,14pt]{extarticle}
 
-\documentclass[a4paper,12pt]{article}
-
-% Кодировка и язык
-\usepackage[T2A]{fontenc}
-\usepackage[utf8]{inputenc}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}
+  {\setmainfont{Times New Roman}}
+  {\setmainfont{Liberation Serif}}
+\IfFontExistsTF{Consolas}
+  {\setmonofont{Consolas}}
+  {\setmonofont{DejaVu Sans Mono}}
 \usepackage[russian]{babel}
-
-% Шрифт Times New Roman (метрически совместимый)
-\usepackage{newtxtext}
-\usepackage{newtxmath}
-
-% Поля по ГОСТ 7.32-2017 (левое — 30 мм, правое — 15 мм, верхнее/нижнее — 20 мм)
-\usepackage{geometry}
-\geometry{top=2cm, bottom=2cm, left=3cm, right=1.5cm}
-
-% Полуторный межстрочный интервал
+\usepackage[a4paper,left=30mm,right=15mm,top=20mm,bottom=20mm,footskip=10mm]{geometry}
 \usepackage{setspace}
+\let\reportnormalsize\normalsize
+\renewcommand{\normalsize}{\reportnormalsize\fontsize{14pt}{16.8pt}\selectfont}
+\normalsize
 \onehalfspacing
-
-% Абзацный отступ 1.25 см; отступ в первом абзаце после заголовка
+\AtBeginDocument{\normalsize}
 \usepackage{indentfirst}
 \setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{2em}
 
-% Таблицы и графика
-\usepackage{tabularx}
-\usepackage{booktabs}
-\usepackage{graphicx}
-\usepackage{array}
-
-% Подписи таблиц (сверху, слева) и рисунков (снизу, по центру) по ГОСТ
-\usepackage{caption}
-\captionsetup[table]{position=above, justification=raggedright, singlelinecheck=false, labelsep=endash}
-\captionsetup[figure]{position=below, justification=centering, labelsep=endash}
-
-% Ссылки и гиперссылки
-\usepackage{hyperref}
-\hypersetup{
-    colorlinks=true,
-    linkcolor=black,
-    urlcolor=blue,
-    citecolor=black
-}
-\usepackage{url}
-
-% Нумерация страниц — по центру внизу
+\usepackage{array,longtable,ragged2e,graphicx,caption}
+\usepackage{titlesec,enumitem,etoolbox,totcount,lastpage,seqsplit,xurl}
+\usepackage[unicode,hidelinks]{hyperref}
+\hypersetup{pdftitle={Сервис каршеринга (Carsharing API)},
+  pdfsubject={Курсовая работа по дисциплине «Базы данных»}}
+\urlstyle{same}
 \pagestyle{plain}
 
-% Заголовок «Содержание» прописными буквами
-\addto\captionsrussian{\renewcommand{\contentsname}{СОДЕРЖАНИЕ}}
+\titleformat{\section}[hang]
+  {\normalfont\normalsize\bfseries\hyphenpenalty=10000}{\thesection}{0.75em}{}
+\titleformat{\subsection}[hang]
+  {\normalfont\normalsize\bfseries\hyphenpenalty=10000}{\thesubsection}{0.75em}{}
+\titlespacing*{\section}{\parindent}{0pt}{\baselineskip}
+\titlespacing*{\subsection}{\parindent}{\baselineskip}{0.5\baselineskip}
+\newcommand{\sectionbreak}{\clearpage}
 
-% Заголовок структурного элемента (прописными, по центру, без точки)
-\newcommand{\structheading}[1]{%
+\makeatletter
+\newcommand{\structheading}[2][toc]{%
   \clearpage
-  \addcontentsline{toc}{section}{#1}
-  \begin{center}{\bfseries #1}\end{center}
-  \nopagebreak\vspace{6pt}
+  \phantomsection
+  \ifstrequal{#1}{toc}{\addcontentsline{toc}{section}{#2}}{}%
+  \begin{center}\bfseries #2\end{center}
+  \nobreak\vspace{\baselineskip}\nobreak
+  \@afterindenttrue\@afterheading
+}
+\addto\captionsrussian{%
+  \renewcommand{\contentsname}{СОДЕРЖАНИЕ}%
+  \renewcommand{\figurename}{Рисунок}%
+  \renewcommand{\tablename}{Таблица}%
+}
+\makeatletter
+\renewcommand{\tableofcontents}{%
+  \structheading[notoc]{\contentsname}
+  \@starttoc{toc}%
+}
+\renewcommand{\l@section}{\@dottedtocline{1}{0pt}{1.8em}}
+\renewcommand{\l@subsection}{\@dottedtocline{2}{1.25cm}{2.6em}}
+\makeatother
+\setcounter{tocdepth}{2}
+
+\setlist[enumerate]{label=\arabic*),leftmargin=\parindent,labelsep=0.5em,
+  itemsep=0pt,parsep=0pt,topsep=0.5\baselineskip}
+
+\renewcommand{\seqinsert}{\penalty200\relax}
+\ExplSyntaxOn
+\seq_new:N \l_report_code_words_seq
+\RenewDocumentCommand{\texttt}{m}{
+  \group_begin:
+    \ttfamily
+    \seq_set_split:Nnn \l_report_code_words_seq { ~ } { #1 }
+    \seq_map_indexed_inline:Nn \l_report_code_words_seq {
+      \int_compare:nNnT { ##1 } > { 1 } { \space }
+      \seqsplit{##2}
+    }
+  \group_end:
+}
+\ExplSyntaxOff
+\pdfstringdefDisableCommands{\def\texttt#1{#1}}
+
+\DeclareCaptionFont{reporttable}{\fontsize{12pt}{14.4pt}\selectfont}
+\captionsetup[table]{position=above,justification=raggedright,singlelinecheck=false,
+  labelsep=endash,font=reporttable,labelfont=normalfont,textfont=normalfont,skip=6pt}
+\captionsetup[figure]{position=below,justification=centering,singlelinecheck=false,
+  labelsep=endash,font=normalsize,labelfont=normalfont,textfont=normalfont,skip=6pt}
+
+\newtotcounter{ReportTables}
+\newtotcounter{ReportFigures}
+\newtotcounter{ReportSources}
+\newtotcounter{ReportAppendices}
+\AtBeginEnvironment{figure}{\stepcounter{ReportFigures}}
+\pretocmd{\bibitem}{\stepcounter{ReportSources}}{}{}
+
+% Ширины столбцов учитывают отступы ячеек и четыре вертикальные линии.
+\newlength{\reporttablewidth}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1\reporttablewidth}}
+\newcolumntype{C}[1]{>{\Centering\arraybackslash}p{#1\reporttablewidth}}
+\newenvironment{gosttable}[4]{%
+  \par\begingroup
+  \stepcounter{ReportTables}
+  \setstretch{1}\fontsize{12pt}{14.4pt}\selectfont
+  \setlength{\tabcolsep}{2mm}
+  \setlength{\reporttablewidth}{\dimexpr\textwidth-6\tabcolsep-4\arrayrulewidth\relax}
+  \setlength{\LTleft}{0pt}\setlength{\LTright}{\fill}
+  \setlength{\LTcapwidth}{\textwidth}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{longtable}{#3}
+    \caption{#1}\label{#2}\\
+    \hline #4 \\ \hline
+    \endfirsthead
+    \multicolumn{3}{@{}l@{}}{Продолжение таблицы~\thetable}\\[6pt]
+    \hline #4 \\ \hline
+    \endhead
+    \endfoot
+    \endlastfoot
+}{%
+  \end{longtable}
+  \endgroup\par
+}
+
+\renewenvironment{thebibliography}[1]{%
+  \structheading{СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ}
+  \begin{enumerate}[label=\arabic*.,wide=\parindent,labelsep=0.5em,
+    itemsep=0pt,parsep=0pt,topsep=0pt]
+}{\end{enumerate}}
+
+\newcommand{\appendixheading}[1]{%
+  \clearpage
+  \refstepcounter{section}\stepcounter{ReportAppendices}
+  \setcounter{figure}{0}\setcounter{table}{0}
+  \phantomsection
+  \addcontentsline{toc}{section}{Приложение~\thesection\space #1}
+  \begin{center}
+    \bfseries ПРИЛОЖЕНИЕ~\thesection\par\medskip #1
+  \end{center}
+  \nobreak\vspace{\baselineskip}\nobreak
 }
 
 \begin{document}
 
-% ============================================================================
-% ТИТУЛЬНЫЙ ЛИСТ
-% ============================================================================
+
 \begin{titlepage}
 \thispagestyle{empty}
 \begin{center}
@@ -100,29 +169,20 @@
 Москва, 2026
 \end{center}
 \end{titlepage}
+\setcounter{page}{2}
 
-% ============================================================================
-% РЕФЕРАТ
-% ============================================================================
-\structheading{РЕФЕРАТ}
-% TODO: уточнить число страниц/рисунков/таблиц после финальной сборки.
-Записка содержит 20 страниц, 4 рисунка, 8 таблиц, 6 источников и 2 приложения.
+\structheading[notoc]{РЕФЕРАТ}
+Объём записки — \pageref{LastPage}~с., \total{ReportFigures}~рис., \total{ReportTables}~табл., \total{ReportSources}~источников, \total{ReportAppendices}~приложения.
 
-\textbf{Ключевые слова:} POSTGRESQL, РЕЛЯЦИОННАЯ МОДЕЛЬ, НОРМАЛИЗАЦИЯ, 3НФ, КАРШЕРИНГ, АРЕНДА, ТРАНЗАКЦИЯ, КОНКУРЕНТНЫЙ ДОСТУП, БЛОКИРОВКИ, АУДИТ, ИНДЕКСЫ, POSTGIS.
+Ключевые слова: POSTGRESQL, РЕЛЯЦИОННАЯ МОДЕЛЬ, НОРМАЛИЗАЦИЯ, 3НФ, КАРШЕРИНГ, АРЕНДА, ТРАНЗАКЦИЯ, КОНКУРЕНТНЫЙ ДОСТУП, БЛОКИРОВКИ, АУДИТ, ИНДЕКСЫ, POSTGIS.
 
 Разработан сервис каршеринга, в котором PostgreSQL обеспечивает целостность данных пользователей, автомобилей, тарифов, парковок, аренд и команд датчиков. Выполнены проектирование реляционной модели в 3НФ, версионированные миграции схемы, серверная логика на стороне СУБД (бизнес-функции, триггеры, аудит), атомарные составные операции старта и завершения аренды с защитой от конкурентного двойного бронирования. Реализованы восемь аналитических SQL-отчётов, представления и материализованное представление с конкурентным обновлением. Производительность исследована с помощью EXPLAIN (ANALYZE, BUFFERS) на нагрузочном наборе свыше 200~000 записей.
 
 Индивидуальная часть посвящена модели данных, конкурентному бронированию, аналитической отчётности и исследованию индексов.
 
-% ============================================================================
-% СОДЕРЖАНИЕ
-% ============================================================================
 \tableofcontents
 \clearpage
 
-% ============================================================================
-% ВВЕДЕНИЕ
-% ============================================================================
 \structheading{ВВЕДЕНИЕ}
 Задача курсовой работы — разработать работоспособную информационную систему каршеринга, в которой PostgreSQL обеспечивает целостность состояния пользователей, документов, автомобилей, тарифов, парковок и аренд. При одновременных запросах система должна исключать двойную аренду одного автомобиля и гарантировать атомарность связанных изменений.
 
@@ -130,22 +190,16 @@
 
 Согласно техническому заданию~\cite{tz} результат проверяется на работающем приложении. Для проверки выбраны старт и завершение аренды как атомарные операции, конфликт двух пользователей за один автомобиль, контроль документов и исследование влияния индексов на планы выполнения. Структура записки опирается на ГОСТ 7.32-2017~\cite{gost}.
 
-% ============================================================================
-% 1. ПРЕДМЕТНАЯ ОБЛАСТЬ
-% ============================================================================
 \section{Предметная область}
 Администратор управляет автопарком, моделями, тарифами, парковками и ключами доступа. Пользователь арендует автомобиль, датчик передаёт состояние автомобиля, служба технического обслуживания управляет статусами «доступен»/«на обслуживании» и признаком экстренного ремонта.
 
 \subsection{Основные правила}
 В таблице~\ref{tab:rules} указано, где система проверяет каждое бизнес-правило.
 
-\begin{table}[h]
-\centering
-\caption{Бизнес-правила и их реализация}
-\label{tab:rules}
-\begin{tabularx}{\textwidth}{|l|X|X|}
-\hline
-\textbf{Код} & \textbf{Правило} & \textbf{Механизм в PostgreSQL} \\ \hline
+\begin{gosttable}{Бизнес-правила и их реализация}{tab:rules}{|L{0.09}|L{0.40}|L{0.51}|}
+{\multicolumn{1}{|C{0.09}|}{Код}
+ & \multicolumn{1}{C{0.40}|}{Правило}
+ & \multicolumn{1}{C{0.51}|}{Механизм в PostgreSQL}}
 R01 & Аренда доступна только после подтверждения паспорта и прав. & Проверка \texttt{status = 'approved'} под \texttt{FOR SHARE} в \texttt{start\_rent}. \\ \hline
 R02 & У пользователя не более одной активной аренды. & Частичный уникальный индекс \texttt{uq\_rent\_sessions\_active\_user}. \\ \hline
 R03 & У автомобиля не более одной активной аренды. & Частичный уникальный индекс \texttt{uq\_rent\_sessions\_active\_vehicle}. \\ \hline
@@ -156,11 +210,10 @@ R07 & Аренду нельзя начать по неактивному/буд�
 R08 & Завершить аренду можно только на парковке. & Проверка \texttt{ST\_Covers} в \texttt{finish\_rent}. \\ \hline
 R09 & Пробег автомобиля не может уменьшаться. & Триггер \texttt{prevent\_mileage\_decrease}. \\ \hline
 R10 & Изменения автомобилей и парковок журналируются. & Триггеры \texttt{audit\_vehicle\_change}, \texttt{audit\_parking\_change}. \\ \hline
-\end{tabularx}
-\end{table}
+\end{gosttable}
 
 \subsection{Сценарии}
-Проследим жизненный цикл пользователя (рисунки~А.3 и~А.4).
+Проследим жизненный цикл пользователя (рисунки~\ref{fig:bp_start} и~\ref{fig:bp_finish}).
 \begin{enumerate}
     \item Пользователь регистрируется, загружая скан паспорта и водительского удостоверения. Сотрудник подтверждает документы, фиксируя серию и номер.
     \item Пользователь ищет ближайшие свободные автомобили в ограничивающем прямоугольнике, выбирает тариф и начинает аренду. Система блокирует автомобиль, создаёт аренду и отправляет датчику команду \texttt{unlock}.
@@ -169,24 +222,21 @@ R10 & Изменения автомобилей и парковок журнал
     \item Служба технического обслуживания переводит автомобиль в «на обслуживании» или устанавливает признак экстренного ремонта; список машин, требующих обслуживания, берётся из материализованного представления.
 \end{enumerate}
 
-% ============================================================================
-% 2. МОДЕЛЬ ДАННЫХ И ФУНКЦИОНАЛЬНЫЕ ЗАВИСИМОСТИ
-% ============================================================================
 \section{Модель данных и функциональные зависимости}
 
 \subsection{Реляционная схема и нормализация}
-Модель содержит 17 таблиц, из них 15 предметных и 2 журнала аудита (рисунок~А.1), что превышает требование ТЗ о восьми содержательных таблицах. Связь «многие-ко-многим» между пользователями и автомобилями (пользователь арендует много автомобилей, автомобиль арендуется многими пользователями) декомпозирована ассоциативной таблицей \texttt{rent\_sessions}. Присутствуют связи 1:1 (\texttt{passports}, \texttt{driver\_licenses} к \texttt{users}; \texttt{vehicle\_states}, \texttt{vehicle\_passports} к \texttt{vehicles}) и 1:M (\texttt{technical\_classes} $\to$ \texttt{models} $\to$ \texttt{vehicles}; \texttt{users}/\texttt{rates}/\texttt{vehicles} $\to$ \texttt{rent\_sessions}; \texttt{vehicles} $\to$ \texttt{vehicle\_commands}, \texttt{vehicle\_status\_history}).
+Модель содержит 17 таблиц, из них 15 предметных и 2 журнала аудита (приложение~\ref{app:diagrams}, рисунок~\ref{fig:er}), что превышает требование ТЗ о восьми содержательных таблицах. Связь «многие-ко-многим» между пользователями и автомобилями (пользователь арендует много автомобилей, автомобиль арендуется многими пользователями) декомпозирована ассоциативной таблицей \texttt{rent\_sessions}. Присутствуют связи 1:1 (\texttt{passports}, \texttt{driver\_licenses} к \texttt{users}; \texttt{vehicle\_states}, \texttt{vehicle\_passports} к \texttt{vehicles}) и 1:M (\texttt{technical\_classes} $\to$ \texttt{models} $\to$ \texttt{vehicles}; \texttt{users}/\texttt{rates}/\texttt{vehicles} $\to$ \texttt{rent\_sessions}; \texttt{vehicles} $\to$ \texttt{vehicle\_commands}, \texttt{vehicle\_status\_history}).
 
-\textbf{Первая нормальная форма.} Атрибуты атомарны, повторяющихся групп нет. Документы пользователя вынесены в отдельные таблицы (по одному паспорту и одному удостоверению на пользователя), а история смены статусов автомобиля — в \texttt{vehicle\_status\_history} с составным ключом.
+Первая нормальная форма. Атрибуты атомарны, повторяющихся групп нет. Документы пользователя вынесены в отдельные таблицы (по одному паспорту и одному удостоверению на пользователя), а история смены статусов автомобиля — в \texttt{vehicle\_status\_history} с составным ключом.
 
-\textbf{Вторая нормальная форма.} В \texttt{vehicle\_status\_history} первичный ключ составной — (\texttt{vehicle\_id}, \texttt{active\_from}); атрибуты \texttt{status} и \texttt{active\_to} зависят от всей пары, частичных зависимостей нет. Справочные сущности (\texttt{models}, \texttt{rates}, \texttt{technical\_classes}) выделены из операционных.
+Вторая нормальная форма. В \texttt{vehicle\_status\_history} первичный ключ составной — (\texttt{vehicle\_id}, \texttt{active\_from}); атрибуты \texttt{status} и \texttt{active\_to} зависят от всей пары, частичных зависимостей нет. Справочные сущности (\texttt{models}, \texttt{rates}, \texttt{technical\_classes}) выделены из операционных.
 
-\textbf{Третья нормальная форма.} Транзитивные зависимости устранены: сведения о модели (марка, название, базовая цена) хранятся в \texttt{models}, а \texttt{vehicles} ссылается на неё через \texttt{model\_id}. Стоимость аренды не хранится в \texttt{rent\_sessions}, а вычисляется функцией \texttt{calculate\_rent\_cost} из тарифа и длительности.
+Третья нормальная форма. Транзитивные зависимости устранены: сведения о модели (марка, название, базовая цена) хранятся в \texttt{models}, а \texttt{vehicles} ссылается на неё через \texttt{model\_id}. Стоимость аренды не хранится в \texttt{rent\_sessions}, а вычисляется функцией \texttt{calculate\_rent\_cost} из тарифа и длительности.
 
 Допустимая денормализация обоснована: поле \texttt{rent\_sessions.default\_price} фиксирует стартовую стоимость на момент сделки (цена модели может измениться после начала аренды). Производные данные вынесены в материализованное представление \texttt{cars\_requiring\_maintenance\_mv}, а не дублируются в операционных таблицах.
 
 \subsection{Типы данных и контроль целостности}
-Первичные ключи — \texttt{BIGINT} и \texttt{INTEGER}; внешние ключи согласованы по типу с родительскими. Перечисления (\texttt{user\_role}, \texttt{document\_status}, \texttt{billing\_unit}, \texttt{command\_type}, \texttt{command\_status}, \texttt{vehicle\_status}, \texttt{energy\_type}, \texttt{fuel\_type}) заданы типами \texttt{ENUM}. Моменты времени — \texttt{timestamptz}; деньги — \texttt{numeric(10,2)}. Координаты и границы хранятся в PostGIS \texttt{geography(Point,4326)} и \texttt{geography(Polygon,4326)}.
+Первичные ключи — \texttt{BIGINT} и \texttt{INTEGER}; внешние ключи согласованы по типу с родительскими. Перечисления (\texttt{user\_role}, \texttt{document\_status}, \texttt{billing\_unit}, \texttt{command\_type}, \texttt{command\_status}, \texttt{vehicle\_status}, \texttt{energy\_type}, \texttt{fuel\_type}) заданы типами \texttt{ENUM}. Моменты времени — \texttt{timestamptz}; деньги — \texttt{numeric(10,2)}. Координаты и границы хранятся в PostGIS~\cite{postgis} \texttt{geography(Point,4326)} и \texttt{geography(Polygon,4326)}.
 
 Ограничения: \texttt{NOT NULL} на обязательных полях, \texttt{UNIQUE} на \texttt{users.email}, \texttt{vehicles.registration\_number}, \texttt{vehicle\_passports.vin}, парах «серия/номер» документов. Ограничения \texttt{CHECK} проверяют неотрицательность цен/пробега, согласованность типа двигателя с уровнем топлива/заряда и временные интервалы.
 
@@ -201,31 +251,24 @@ R10 & Изменения автомобилей и парковок журнал
     \item согласованность статуса документа и времени подтверждения (\texttt{confirmed\_at}) и типа двигателя с показаниями (\texttt{powertrain\_consistency}).
 \end{enumerate}
 
-% ============================================================================
-% 3. АРХИТЕКТУРА И УПРАВЛЕНИЕ ТРАНЗАКЦИЯМИ
-% ============================================================================
 \section{Архитектура и управление транзакциями}
 
 \subsection{Распределение ответственности}
-Сервис имеет трёхзвенную архитектуру (рисунок~А.2): клиенты (браузер с JWT, датчик/служба ТО с API-ключом) обращаются к приложению FastAPI на Python 3.10+, которое выполняет параметризованные запросы к PostgreSQL 18 через SQLAlchemy Core и асинхронный драйвер Psycopg 3. Внутри приложения выдержана трёхслойная структура: роутеры (HTTP и граница транзакции) $\to$ сервисы (бизнес-логика) $\to$ репозитории (SQLAlchemy Core).
+Сервис имеет трёхзвенную архитектуру (рисунок~\ref{fig:architecture}): клиенты (браузер с JWT, датчик/служба ТО с API-ключом) обращаются к приложению FastAPI~\cite{fastapi} на Python 3.10+, которое выполняет параметризованные запросы к PostgreSQL 18~\cite{pg} через SQLAlchemy Core~\cite{sqlalchemy} и асинхронный драйвер Psycopg 3. Внутри приложения выдержана трёхслойная структура: роутеры (HTTP и граница транзакции) $\to$ сервисы (бизнес-логика) $\to$ репозитории (SQLAlchemy Core).
 
 Границу транзакции задаёт HTTP-слой: зависимость \texttt{get\_transaction} выполняет \texttt{async with engine.begin() as tx}. Сервисы принимают \texttt{tx} и не открывают/не коммитят транзакции. Успешный ответ — коммит, любое исключение — автоматический откат. Составные проверки и вычисления, работающие с общими данными, реализованы на стороне PostgreSQL (бизнес-функции, триггеры, ограничения), что гарантирует их действие для всех подключений.
 
 \subsection{Границы транзакций и конкурентный доступ}
 В таблице~\ref{tab:atomic_ops} показаны атомарные операции и блокировки.
 
-\begin{table}[h]
-\centering
-\caption{Атомарные бизнес-операции}
-\label{tab:atomic_ops}
-\begin{tabularx}{\textwidth}{|l|X|X|}
-\hline
-\textbf{Операция} & \textbf{Фиксируется в одном COMMIT} & \textbf{Блокировки} \\ \hline
+\begin{gosttable}{Атомарные бизнес-операции}{tab:atomic_ops}{|L{0.27}|L{0.42}|L{0.31}|}
+{\multicolumn{1}{|C{0.27}|}{Операция}
+ & \multicolumn{1}{C{0.42}|}{Фиксируется в одном COMMIT}
+ & \multicolumn{1}{C{0.31}|}{Блокировки}}
 Старт аренды (\texttt{start\_rent}) & Проверка документов и состояния, вставка \texttt{rent\_sessions}, команда \texttt{unlock} & \texttt{users} FOR NO KEY UPDATE; документы/тариф FOR SHARE; \texttt{vehicles} FOR UPDATE \\ \hline
 Завершение аренды (\texttt{finish\_rent}) & Установка \texttt{end\_time}, команда \texttt{lock} & \texttt{users} FOR NO KEY UPDATE; \texttt{vehicles} FOR UPDATE \\ \hline
 Аудит изменений & Запись в \texttt{vehicle\_audit}/\texttt{parking\_audit} вместе с изменением & в той же транзакции \\ \hline
-\end{tabularx}
-\end{table}
+\end{gosttable}
 
 При старте аренды блокировки берутся в порядке \texttt{users} $\to$ документы $\to$ \texttt{vehicles} $\to$ \texttt{rates}. Проверки выполняются после захвата блокировок, поэтому устаревшие данные, прочитанные до ожидания, не используются. Уровень изоляции — \texttt{READ COMMITTED}; корректность при конкурентных запусках обеспечивают явные блокировки строк, повторные проверки после захвата и ограничения БД.
 
@@ -235,42 +278,32 @@ R10 & Изменения автомобилей и парковок журнал
 \subsection{Триггеры и аудит изменений}
 Проверки до записи защищают бизнес-инварианты, после записи триггеры журналируют изменения (таблица~\ref{tab:triggers}).
 
-\begin{table}[h]
-\centering
-\caption{Триггерные функции}
-\label{tab:triggers}
-\begin{tabularx}{\textwidth}{|l|l|X|}
-\hline
-\textbf{Функция} & \textbf{Событие} & \textbf{Назначение} \\ \hline
+\begin{gosttable}{Триггерные функции}{tab:triggers}{|L{0.40}|L{0.26}|L{0.34}|}
+{\multicolumn{1}{|C{0.40}|}{Функция}
+ & \multicolumn{1}{C{0.26}|}{Событие}
+ & \multicolumn{1}{C{0.34}|}{Назначение}}
 \texttt{prevent\_on\_maintenance\_when\_rented} & BEFORE INSERT/UPDATE статуса & Запрет перевода арендованного авто в ТО. \\ \hline
 \texttt{prevent\_command\_status\_rollback} & BEFORE UPDATE статуса команды & Запрет возврата выполненной команды в pending. \\ \hline
 \texttt{prevent\_api\_key\_unrevoke} & BEFORE UPDATE revoked\_at & Запрет отмены отзыва ключа. \\ \hline
 \texttt{prevent\_mileage\_decrease} & BEFORE UPDATE mileage & Пробег не уменьшается. \\ \hline
 \texttt{check\_vehicle\_state\_energy\_consistency} & BEFORE INSERT/UPDATE показаний & Согласованность fuel/battery с типом двигателя. \\ \hline
-\texttt{audit\_vehicle\_change}, \texttt{audit\_parking\_change} & AFTER INSERT/UPDATE/DELETE & Запись old/new значений, операции и автора. \\ \hline
-\end{tabularx}
-\end{table}
+\texttt{audit\_vehicle\_change}, \texttt{audit\_parking\_change} & AFTER INSERT, UPDATE, DELETE & Запись old/new значений, операции и автора. \\ \hline
+\end{gosttable}
 
 Записи аудита пишутся в той же транзакции, что и изменение сущности: при откате исчезает и запись аудита, при коммите фиксируется вместе с изменением.
 
 \subsection{Роль приложения}
 Приложение подключается под отдельной ролью \texttt{carsharing\_app} с минимальными привилегиями: права SELECT/INSERT/UPDATE/DELETE выданы только на нужные таблицы, на функции — EXECUTE, на журнал аудита — INSERT (для триггеров). Пароль роли хранится в окружении и не попадает в исходный код. Миграции выполняются отдельным подключением владельца БД.
 
-% ============================================================================
-% 4. РЕАЛИЗАЦИЯ, АНАЛИТИКА И ОПТИМИЗАЦИЯ
-% ============================================================================
 \section{Реализация, аналитика и оптимизация}
 
 \subsection{Контракты API и миграции схемы}
 Сценарии раздела 1.2 воспроизводимы в Swagger UI (\texttt{/docs}); спецификация доступна по \texttt{/openapi.json}. Основные контракты приведены в таблице~\ref{tab:api_contracts}.
 
-\begin{table}[h]
-\centering
-\caption{Контракты REST API}
-\label{tab:api_contracts}
-\begin{tabularx}{\textwidth}{|l|l|X|}
-\hline
-\textbf{Назначение} & \textbf{Метод и путь} & \textbf{Результат} \\ \hline
+\begin{gosttable}{Контракты REST API}{tab:api_contracts}{|L{0.23}|L{0.42}|L{0.35}|}
+{\multicolumn{1}{|C{0.23}|}{Назначение}
+ & \multicolumn{1}{C{0.42}|}{Метод и путь}
+ & \multicolumn{1}{C{0.35}|}{Результат}}
 Аутентификация & \texttt{POST /users/register}, \texttt{POST /users/login} & Регистрация со сканами, JWT \\ \hline
 Документы & \texttt{GET/PUT /users/\{id\}/scans}, \texttt{POST .../approve}, \texttt{.../reject} & Загрузка и проверка документов \\ \hline
 Автомобили & \texttt{GET/POST /cars}, \texttt{GET/PUT/DELETE /cars/\{id\}}, \texttt{POST /cars/nearby} & CRUD и поиск ближайших \\ \hline
@@ -279,8 +312,7 @@ R10 & Изменения автомобилей и парковок журнал
 Обслуживание & \texttt{GET /cars/maintenance}, \texttt{PUT /cars/\{id\}/maintenance}, \texttt{PUT .../repair} & Список на ТО, статус, ремонт \\ \hline
 Тарифы и парковки & \texttt{GET/POST /rates}, \texttt{.../rates/\{id\}}, \texttt{.../parkings} & CRUD тарифов и парковок \\ \hline
 Ключи доступа & \texttt{GET/POST /api-keys}, \texttt{DELETE /api-keys/\{id\}} & Управление API-ключами \\ \hline
-\end{tabularx}
-\end{table}
+\end{gosttable}
 
 Миграции выполняются через Alembic. Миграции \texttt{d8e2f6a1b903} и \texttt{e2f4a6b8c901} добавляют признак планового ТО и ручной флаг ремонта с сохранением данных; \texttt{b7e3c2a91f48} и \texttt{c3f8d6b21a94} переводят локации на PostGIS и добавляют границы парковок; \texttt{d7e9f1a3c5b2} разделяет \texttt{api\_keys} на \texttt{sensor\_keys}/\texttt{maintenance\_keys} с переносом данных; \texttt{f1a2b3c4d5e6} делает серию/номер документов nullable.
 
@@ -302,36 +334,26 @@ R10 & Изменения автомобилей и парковок журнал
 \subsection{Исследование производительности и индексов}
 На нагрузочном наборе свыше 200~000 записей (\texttt{scripts/load\_100k.py}, загрузка через \texttt{COPY}) исследованы три характерных запроса (таблица~\ref{tab:perf_indexes}). Замеры — медиана трёх прогонов, \texttt{EXPLAIN (ANALYZE, BUFFERS)}.
 
-\begin{table}[h]
-\centering
-\caption{Влияние индексов на планы и время выполнения}
-\label{tab:perf_indexes}
-\begin{tabularx}{\textwidth}{|l|X|X|}
-\hline
-\textbf{Запрос и индекс} & \textbf{Без индекса} & \textbf{С индексом} \\ \hline
+\begin{gosttable}{Влияние индексов на планы и время выполнения}{tab:perf_indexes}{|L{0.42}|L{0.29}|L{0.29}|}
+{\multicolumn{1}{|C{0.42}|}{Запрос и индекс}
+ & \multicolumn{1}{C{0.29}|}{Без индекса}
+ & \multicolumn{1}{C{0.29}|}{С индексом}}
 Ближайшие автомобили $\cdot$ GiST \texttt{vehicle\_states\_location\_idx} & 76.9 мс, 33~846 буферов, Seq Scan & 52.3 мс, 19~818 буферов, Index Scan \\ \hline
 Polling команд датчика $\cdot$ частичный btree \texttt{idx\_vehicle\_commands\_pending\_poll} & 3.3 мс, 462 буфера, Seq Scan + Sort & 0.02–0.03 мс, 4 буфера, Index Scan \\ \hline
 История аренд $\cdot$ частичный btree \texttt{idx\_rent\_sessions\_user\_history} & 5.4–6.6 мс, 846 буферов, Seq Scan & 0.10–0.16 мс, 28 буферов, Bitmap Index Scan \\ \hline
-\end{tabularx}
-\end{table}
+\end{gosttable}
 
 Пространственный GiST-индекс по \texttt{geography} ускоряет предварительный отбор по ограничивающему прямоугольнику; частичные индексы хранят только нужные строки (pending-команды, завершённые аренды), поэтому почти не замедляют запись. Влияние на изменение данных измерено отдельно: GiST-индекс замедляет обновление локации примерно на 58\%, что приемлемо для телеметрии с периодом 2 секунды; частичный индекс истории добавляет около 14\% на завершении аренды.
 
-% ============================================================================
-% 5. ПРОГРАММА И МЕТОДИКА ИСПЫТАНИЙ
-% ============================================================================
 \section{Программа и методика испытаний}
 
 \subsection{Программа проверок}
 Проверки охватывают бизнес-сценарии, ограничения целостности и конкурентный доступ (таблица~\ref{tab:tests}).
 
-\begin{table}[h]
-\centering
-\caption{Программа проверок}
-\label{tab:tests}
-\begin{tabularx}{\textwidth}{|l|X|X|}
-\hline
-\textbf{Код} & \textbf{Проверка} & \textbf{Ожидаемый результат} \\ \hline
+\begin{gosttable}{Программа проверок}{tab:tests}{|L{0.09}|L{0.38}|L{0.53}|}
+{\multicolumn{1}{|C{0.09}|}{Код}
+ & \multicolumn{1}{C{0.38}|}{Проверка}
+ & \multicolumn{1}{C{0.53}|}{Ожидаемый результат}}
 П1 & Регистрация и проверка документов & Отказ при не-PDF; повтор серии/номера даёт конфликт. \\ \hline
 П2 & Старт аренды & Созданы аренда и команда unlock; при ошибке изменений нет. \\ \hline
 П3 & Завершение аренды & Заполнен end\_time, создана команда lock; повтор идемпотентен. \\ \hline
@@ -340,8 +362,7 @@ Polling команд датчика $\cdot$ частичный btree \texttt{idx
 П6 & Аудит & Запись аудита фиксируется/откатывается вместе с изменением. \\ \hline
 П7 & Контрольные отчёты & Три запроса дают заранее известный результат. \\ \hline
 П8 & Индексы & Сравнены время и буферы трёх запросов на 100k+ наборе. \\ \hline
-\end{tabularx}
-\end{table}
+\end{gosttable}
 
 \subsection{Результаты прогона}
 Автотесты (\texttt{pytest}, 11 файлов) покрывают сервисы всех доменов. Конкурентные тесты \texttt{RentsConcurrencyTests} выполняют операции через два независимых подключения с закоммиченными фикстурами: двойная бронь одного автомобиля завершается одной арендой и одной ошибкой 409; одновременное завершение создаёт одну команду lock; изменение статуса документа между проверками блокируется. Откат проверяется отсутствием частичных изменений после неуспешного старта.
@@ -349,15 +370,12 @@ Polling команд датчика $\cdot$ частичный btree \texttt{idx
 Аналитические запросы проверены на контрольных данных с заранее известным результатом (\texttt{test\_analytics.py}). Бизнес-функции покрыты \texttt{test\_db\_functions.py}, аудит — \texttt{test\_audit.py}.
 
 \subsection{Модель данных, конкурентность и отчётность. Личный вклад}
-В моей части проекта требовалось спроектировать модель, гарантировать продажу автомобиля только одному пользователю и подготовить аналитическую отчётность. Основные отношения приведены к 3НФ; связь «многие-ко-многим» между пользователями и автомобилями декомпозирована через \texttt{rent\_sessions}.
+В моей части проекта требовалось спроектировать модель, исключить одновременную аренду автомобиля несколькими пользователями и подготовить аналитическую отчётность. Основные отношения приведены к 3НФ; связь «многие-ко-многим» между пользователями и автомобилями декомпозирована через \texttt{rent\_sessions}.
 
 Для защиты от двойной брони я использовал три уровня: блокировку строки автомобиля (\texttt{FOR UPDATE}), повторную проверку после захвата блокировки и частичный уникальный индекс \texttt{uq\_rent\_sessions\_active\_vehicle}, а также EXCLUDE-ограничение непересечения интервалов. В конкурентном тесте второе подключение ожидало блокировку, после фиксации первой транзакции получало признак занятости, и API возвращал HTTP 409 без частичных изменений.
 
-Для отчётности я реализовал восемь SQL-запросов, использующих JOIN, агрегаты, CTE, подзапросы и оконные функции, а стоимость аренды вынес в бизнес-функцию \texttt{calculate\_rent\_cost}, чтобы формула была единой для приложения и отчётов. В исследовании производительности сопоставил пространственный поиск ближайших машин с polling-запросом датчика и историей аренд, показав ускорение от десятков до ста раз за счёт GiST- и частичных btree-индексов.
+Для отчётности я реализовал восемь SQL-запросов, использующих JOIN, агрегаты, CTE, подзапросы и оконные функции, а стоимость аренды вынес в бизнес-функцию \texttt{calculate\_rent\_cost}, чтобы формула была единой для приложения и отчётов. В исследовании производительности сопоставил пространственный поиск ближайших машин с polling-запросом датчика и историей аренд, показав ускорение от десятков до ста раз за счёт GiST- и частичных btree-индексов. Распределение задач между участниками приведено в приложении~\ref{app:team}.
 
-% ============================================================================
-% ЗАКЛЮЧЕНИЕ
-% ============================================================================
 \structheading{ЗАКЛЮЧЕНИЕ}
 В ходе курсовой работы разработана и развёрнута в Docker Compose информационная система каршеринга на базе PostgreSQL 18 и FastAPI. Реализован жизненный цикл пользователя от регистрации и подтверждения документов до поиска ближайшего автомобиля, старта и завершения аренды; обеспечены телеметрия датчиков, команды разблокировки/блокировки и обслуживание автопарка.
 
@@ -365,51 +383,40 @@ Polling команд датчика $\cdot$ частичный btree \texttt{idx
 
 Реализованы восемь аналитических отчётов, два представления и материализованное представление с конкурентным обновлением. Для трёх выборочных запросов индексы снизили время выполнения и число обращений к буферам. Подключение приложения выполняется под ролью с минимальными привилегиями.
 
-% ============================================================================
-% СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ
-% ============================================================================
-\structheading{СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ}
 \begin{thebibliography}{9}
 
 \bibitem{tz} Техническое задание на курсовую работу (итоговый проект) по дисциплине «Базы данных». Учебные материалы курса, МАИ, 2026.
 
-\bibitem{gost} ГОСТ 7.32-2017. Система стандартов по информации, библиотечному и издательскому делу. Отчёт о научно-исследовательской работе. Структура и правила оформления. — М.: Стандартинформ, 2017.
-
-\bibitem{pg} PostgreSQL 18 Documentation. — URL: \url{https://www.postgresql.org/docs/18/}.
+\bibitem{gost} ГОСТ 7.32-2017. Система стандартов по информации, библиотечному и издательскому делу. Отчёт о научно-исследовательской работе. Структура и правила оформления. — М.: Стандартинформ, 2017. — URL: \url{https://lib.uni-dubna.ru/MegaPro_new/img/Gosts/gost%207.32-2017.pdf}.
 
 \bibitem{postgis} PostGIS 3.6 Documentation. — URL: \url{https://postgis.net/documentation/}.
 
-\bibitem{sqlalchemy} SQLAlchemy 2.0 Documentation. — URL: \url{https://docs.sqlalchemy.org/en/20/}.
-
 \bibitem{fastapi} FastAPI Documentation. — URL: \url{https://fastapi.tiangolo.com/}.
+
+\bibitem{pg} PostgreSQL 18 Documentation. — URL: \url{https://www.postgresql.org/docs/18/}.
+
+\bibitem{sqlalchemy} SQLAlchemy 2.0 Documentation. — URL: \url{https://docs.sqlalchemy.org/en/20/}.
 
 \end{thebibliography}
 
-% ============================================================================
-% ПРИЛОЖЕНИЯ
-% ============================================================================
 \appendix
-\addcontentsline{toc}{section}{Приложения}
+\renewcommand{\thesection}{\Asbuk{section}}
+\renewcommand{\thefigure}{\thesection.\arabic{figure}}
+\renewcommand{\thetable}{\thesection.\arabic{table}}
 
-\section{Диаграммы базы данных и архитектуры}
+\appendixheading{Диаграммы базы данных и архитектуры}
+\label{app:diagrams}
 
-% Рисунки подготовлены в draw.io; ссылки на редактирование приведены в ответе.
-% Для вставки в печатную версию экспортируйте PNG и раскомментируйте includegraphics.
+% Схемы архитектуры и бизнес-процессов нужно добавить перед сдачей.
 
-\begin{figure}[h]
+\begin{figure}[htbp]
     \centering
-    % \includegraphics[width=\textwidth]{er_diagram.png}
-    \fbox{\begin{minipage}{0.8\textwidth}
-        \centering
-        \vspace{1.5cm}
-        [Рисунок А.1 — ER-диаграмма сервиса каршеринга]
-        \vspace{1.5cm}
-    \end{minipage}}
+    \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{../ER диаграмма.drawio.png}
     \caption{ER-диаграмма сервиса каршеринга}
     \label{fig:er}
 \end{figure}
 
-\begin{figure}[h]
+\begin{figure}[htbp]
     \centering
     % \includegraphics[width=\textwidth]{architecture.png}
     \fbox{\begin{minipage}{0.8\textwidth}
@@ -422,7 +429,7 @@ Polling команд датчика $\cdot$ частичный btree \texttt{idx
     \label{fig:architecture}
 \end{figure}
 
-\begin{figure}[h]
+\begin{figure}[htbp]
     \centering
     % \includegraphics[width=\textwidth]{bp_start_rent.png}
     \fbox{\begin{minipage}{0.8\textwidth}
@@ -435,7 +442,7 @@ Polling команд датчика $\cdot$ частичный btree \texttt{idx
     \label{fig:bp_start}
 \end{figure}
 
-\begin{figure}[h]
+\begin{figure}[htbp]
     \centering
     % \includegraphics[width=\textwidth]{bp_finish_rent.png}
     \fbox{\begin{minipage}{0.8\textwidth}
@@ -450,22 +457,19 @@ Polling команд датчика $\cdot$ частичный btree \texttt{idx
 
 \newpage
 
-\section{Индивидуальный вклад участников команды}
+\appendixheading{Индивидуальный вклад участников команды}
+\label{app:team}
 
 % TODO: заменить ники GitHub на реальные ФИО участников.
-\begin{table}[h]
-\centering
-\caption{Распределение задач в команде}
-\label{tab:team_contrib}
-\begin{tabularx}{\textwidth}{|l|X|X|}
-\hline
-\textbf{Участник} & \textbf{Зона ответственности} & \textbf{Реализация и проверки} \\ \hline
+\begin{gosttable}{Распределение задач в команде}{tab:team_contrib}{|L{0.16}|L{0.45}|L{0.39}|}
+{\multicolumn{1}{|C{0.16}|}{Участник}
+ & \multicolumn{1}{C{0.45}|}{Зона ответственности}
+ & \multicolumn{1}{C{0.39}|}{Реализация и проверки}}
 Megakret & Модель данных, миграции и серверная логика БД. Проектирование 3НФ и ER-диаграммы, типы и ограничения (CHECK/UNIQUE/FK, частичные индексы, EXCLUDE), бизнес-функции, триггеры, аудит, роль \texttt{carsharing\_app}. & \texttt{tables.py}, миграции \texttt{c4b1a9e2d7f3}, \texttt{d7e9f1a3c5b2}, \texttt{d8e2f6a1b903}, \texttt{e2f4a6b8c901}, \texttt{e5b9c3d71a42}, \texttt{f6c1d2e83a47}, \texttt{a7c3e9d21f56}; тесты \texttt{test\_db\_functions}, \texttt{test\_audit}. \\ \hline
 Megakret & Транзакции, аналитика и производительность. Границы транзакций, операции \texttt{start\_rent}/\texttt{finish\_rent}, конкурентный доступ и защита от двойной брони, восемь SQL-отчётов, VIEW/MATERIALIZED VIEW + \texttt{pg\_cron}, индексы и замеры EXPLAIN. & \texttt{src/rents}, \texttt{src/http.py}, \texttt{scripts/analytics}, миграция \texttt{a1d5c7e9f2b3}, \texttt{scripts/load\_100k.py}, \texttt{docs/transactions.md}, \texttt{docs/performance}; тесты \texttt{test\_rents\_service}, \texttt{test\_analytics}. \\ \hline
 iakss & REST-слой и CRUD: автомобили, парковки, тарифы, история аренд пользователя, привязка sensor-ключей к автомобилю, проверка прав доступа. & \texttt{src/cars}, \texttt{src/parkings}, \texttt{src/rates}, \texttt{src/users}, \texttt{src/api\_keys}; тесты \texttt{test\_cars\_service}, \texttt{test\_parkings\_service}, \texttt{test\_rates\_service}, \texttt{test\_users\_service}. \\ \hline
-Danil\_Druzhinin & Техническое обслуживание и жизненный цикл аренды: эндпоинты \texttt{cars/maintenance}, разделение планового ТО и ручного флага ремонта, старт/завершение аренды с командами \texttt{unlock}/\texttt{lock}. & \texttt{src/maintenance}, \texttt{src/rents}, \texttt{src/commands}, миграции \texttt{d8e2f6a1b903}, \texttt{e2f4a6b8c901}; тесты \texttt{test\_maintenance\_service}, \texttt{test\_commands\_service}. \\ \hline
-\end{tabularx}
-\end{table}
+\texttt{Danil\_Druzhinin} & Техническое обслуживание и жизненный цикл аренды: эндпоинты \texttt{cars/maintenance}, разделение планового ТО и ручного флага ремонта, старт/завершение аренды с командами \texttt{unlock}/\texttt{lock}. & \texttt{src/maintenance}, \texttt{src/rents}, \texttt{src/commands}, миграции \texttt{d8e2f6a1b903}, \texttt{e2f4a6b8c901}; тесты \texttt{test\_maintenance\_service}, \texttt{test\_commands\_service}. \\ \hline
+\end{gosttable}
 
 Функция \texttt{calculate\_rent\_cost} используется и в приложении, и в аналитических отчётах. Конкурентные тесты \texttt{RentsConcurrencyTests} в \texttt{test\_rents\_service.py} написаны в рамках задач Megakret; сценарии аренды с командами датчика — в рамках задач Danil\_Druzhinin.
 

@@ -22,7 +22,7 @@
 ```sh
 docker compose up -d                # PostgreSQL + pgAdmin
 alembic upgrade head                # миграции
-psql "$DATABASE_URL" -f scripts/data.sql   # тестовые данные
+psql "$MIGRATION_DATABASE_URL" -f scripts/data.sql   # тестовые данные
 uv run fastapi dev                  # API на http://localhost:8000
 ```
 

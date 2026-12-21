@@ -24,7 +24,7 @@ ANALYTICS_DIR = Path(__file__).resolve().parents[1] / "scripts" / "analytics"
 
 class AnalyticsQueriesTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        engine = create_async_engine(SETTINGS.database_url)
+        engine = create_async_engine(SETTINGS.migration_url)
         self.addAsyncCleanup(engine.dispose)
         self.tx = await engine.connect()
         self.addAsyncCleanup(self.tx.close)

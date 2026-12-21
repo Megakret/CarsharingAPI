@@ -21,7 +21,7 @@ target_metadata = metadata
 def run_migrations_offline() -> None:
     """Сгенерировать SQL без подключения к БД."""
     context.configure(
-        url=SETTINGS.database_url,
+        url=SETTINGS.migration_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -40,7 +40,7 @@ def do_run_migrations(connection: Connection) -> None:
 
 async def run_async_migrations() -> None:
     connectable = create_async_engine(
-        SETTINGS.database_url,
+        SETTINGS.migration_url,
         poolclass=pool.NullPool,
     )
 

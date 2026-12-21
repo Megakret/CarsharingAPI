@@ -14,9 +14,9 @@ from src.tables.tables import (
     rent_sessions,
     technical_classes,
     users,
-    vehicles,
     vehicle_states,
     vehicle_status_history,
+    vehicles,
 )
 
 ANALYTICS_DIR = Path(__file__).resolve().parents[1] / "scripts" / "analytics"
@@ -86,19 +86,18 @@ class AnalyticsQueriesTests(unittest.IsolatedAsyncioTestCase):
                 {"id": 4, "registration_number": "AAA004", "model_id": 1},
             ],
         )
-        await self.tx.execute(
-            insert(vehicle_states),
-            [
-                {
-                    "vehicle_id": vehicle_id,
-                    "location": geopoint(55, 37),
-                    "mileage": 100,
-                    "fuel_level": 50,
-                    "battery_level": None,
-                }
-                for vehicle_id in (1, 2, 3, 4)
-            ],
-        )
+        # SQL-выражение geopoint() нельзя передать в multi-VALUES списком
+        # (SQLAlchemy оставит его bind-параметром) — вставляем по одной строке.
+        for vehicle_id in (1, 2, 3, 4):
+            await self.tx.execute(
+                insert(vehicle_states).values(
+                    vehicle_id=vehicle_id,
+                    location=geopoint(55, 37),
+                    mileage=100,
+                    fuel_level=50,
+                    battery_level=None,
+                )
+            )
         await self.tx.execute(
             insert(vehicle_status_history).values(
                 vehicle_id=4,

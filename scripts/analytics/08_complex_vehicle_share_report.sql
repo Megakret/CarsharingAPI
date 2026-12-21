@@ -1,5 +1,8 @@
--- 8. Комплексный аналитический отчёт №2: выручка по автомобилям, их место
--- внутри модели и доля в выручке модели (топ-3 автомобиля каждой модели).
+-- 8. Комплексный аналитический отчёт №2: выручка (в рублях) по автомобилям,
+-- их место внутри модели и доля в выручке модели (топ-3 автомобиля каждой
+-- модели). Все стоимости в БД — Numeric(10,2) в рублях.
+-- Стоимость = ROUND(default_price + cost_per_unit * elapsed_seconds /
+-- unit_seconds, 2).
 -- Этапы: выручка по авто -> оконные DENSE_RANK и SUM OVER PARTITION BY ->
 -- фильтрация по рангу.
 -- Конструкции: многоэтапный CTE, JOIN, агрегаты, GROUP BY, HAVING,
@@ -10,17 +13,16 @@ WITH vehicle_revenue AS (
         COUNT(*) AS completed_rents,
         ROUND(
             SUM(
-                r.default_price
-                + CEIL(
-                    GREATEST(
-                        CASE
-                            WHEN rt.billing_unit = 'minute'
-                                THEN EXTRACT(EPOCH FROM (r.end_time - r.start_time)) / 60.0
-                            ELSE EXTRACT(EPOCH FROM (r.end_time - r.start_time)) / 3600.0
+                ROUND(
+                    r.default_price
+                    + rt.cost_per_unit
+                      * EXTRACT(EPOCH FROM (r.end_time - r.start_time))
+                      / CASE
+                            WHEN rt.billing_unit = 'minute' THEN 60
+                            ELSE 3600
                         END,
-                        1
-                    )
-                ) * rt.cost_per_unit
+                    2
+                )
             )::numeric,
             2
         ) AS revenue

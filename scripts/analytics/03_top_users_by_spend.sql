@@ -1,6 +1,8 @@
 -- 3. Рейтинг пользователей по расчётной трате за завершённые аренды.
--- Оценка стоимости: default_price + округлённые вверх единицы тарификации *
--- cost_per_unit (единицы: минуты или часы по billing_unit).
+-- Все стоимости в БД — Numeric(10,2) в рублях.
+-- Стоимость аренды: default_price + cost_per_unit * elapsed_seconds /
+-- unit_seconds (фактическая длительность с дробной частью), округление
+-- до копейки.
 -- Конструкции: CTE, INNER JOIN, агрегаты, GROUP BY, HAVING, оконная функция RANK.
 WITH user_spend AS (
     SELECT
@@ -10,17 +12,16 @@ WITH user_spend AS (
         ROUND(SUM(r.default_price)::numeric, 2) AS base_price_sum,
         ROUND(
             SUM(
-                r.default_price
-                + CEIL(
-                    GREATEST(
-                        CASE
-                            WHEN rt.billing_unit = 'minute'
-                                THEN EXTRACT(EPOCH FROM (r.end_time - r.start_time)) / 60.0
-                            ELSE EXTRACT(EPOCH FROM (r.end_time - r.start_time)) / 3600.0
+                ROUND(
+                    r.default_price
+                    + rt.cost_per_unit
+                      * EXTRACT(EPOCH FROM (r.end_time - r.start_time))
+                      / CASE
+                            WHEN rt.billing_unit = 'minute' THEN 60
+                            ELSE 3600
                         END,
-                        1
-                    )
-                ) * rt.cost_per_unit
+                    2
+                )
             )::numeric,
             2
         ) AS total_spent,

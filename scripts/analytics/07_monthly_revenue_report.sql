@@ -1,5 +1,8 @@
--- 7. Комплексный аналитический отчёт №1: помесячная выручка от завершённых
--- аренд, накопленная выручка, сравнение с предыдущим месяцем.
+-- 7. Комплексный аналитический отчёт №1: помесячная выручка (в рублях) от
+-- завершённых аренд, накопленная выручка, сравнение с предыдущим месяцем.
+-- Все стоимости в БД — Numeric(10,2) в рублях.
+-- Стоимость = ROUND(default_price + cost_per_unit * elapsed_seconds /
+-- unit_seconds, 2).
 -- Этапы: расчёт стоимости аренды -> агрегация по месяцам с HAVING ->
 -- оконные SUM OVER и LAG.
 -- Конструкции: многоэтапный CTE, JOIN, агрегаты, GROUP BY, HAVING,
@@ -9,17 +12,16 @@ WITH rent_costs AS (
         r.id AS rent_id,
         date_trunc('month', r.start_time) AS month,
         r.user_id,
-        r.default_price
-        + CEIL(
-            GREATEST(
-                CASE
-                    WHEN rt.billing_unit = 'minute'
-                        THEN EXTRACT(EPOCH FROM (r.end_time - r.start_time)) / 60.0
-                    ELSE EXTRACT(EPOCH FROM (r.end_time - r.start_time)) / 3600.0
+        ROUND(
+            r.default_price
+            + rt.cost_per_unit
+              * EXTRACT(EPOCH FROM (r.end_time - r.start_time))
+              / CASE
+                    WHEN rt.billing_unit = 'minute' THEN 60
+                    ELSE 3600
                 END,
-                1
-            )
-        ) * rt.cost_per_unit AS cost
+            2
+        ) AS cost
     FROM rent_sessions r
     JOIN rates rt ON rt.id = r.rate_id
     WHERE r.end_time IS NOT NULL

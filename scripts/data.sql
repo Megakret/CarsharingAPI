@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Тестовое наполнение базы данных Carsharing API.
 --
--- Суммарно создаёт 1216 записей (не менее 1000) в операционных таблицах:
+-- Суммарно создаёт 1616 записей (не менее 1000) в операционных таблицах:
 --   technical_classes         10
 --   models                    30
 --   rates                     10
@@ -11,12 +11,12 @@
 --   vehicles                 103  (100 обычных + 3 демо)
 --   vehicle_states           103
 --   vehicle_passports        103
---   vehicle_status_history   303  (100 × 3 периода + 3 демо)
---   rent_sessions             60  (10 активных + 50 завершённых)
+--   vehicle_status_history   503  (100 × 5 периодов + 3 демо)
+--   rent_sessions            260  (10 активных + 250 завершённых)
 --   parking_lots              16
 --   sensor_keys + maintenance_keys  8  (5 обычных + 3 демо)
 --   vehicle_commands          20
---   ИТОГО                  1216
+--   ИТОГО                  1616
 --
 -- Демо-машины, готовые к аренде (available, не требуют ремонта, не арендованы)
 -- и ключи датчиков для них (роль sensor, без срока действия):
@@ -111,19 +111,20 @@ INSERT INTO models (
     (30, 9, 'Volkswagen',    'кроссовер',   'fuel',    'petrol', 150, 1984, 'автоматическая', 5, 130.00,  'Tiguan');
 
 -- ---------------------------------------------------------------------------
--- Тарифы (10): активные (active_to IS NULL) имеют уникальные имена
+-- Тарифы (10): активные (active_to IS NULL) имеют уникальные имена.
+-- cost_per_unit — Numeric(10,2) в рублях за единицу тарификации.
 -- ---------------------------------------------------------------------------
 INSERT INTO rates (id, name, billing_unit, cost_per_unit, active_from, active_to) VALUES
-    (1,  'Поминутный', 'minute', 1500,   '2024-01-01T00:00:00+03:00', NULL),
-    (2,  'Почасовой',  'hour',   70000,  '2024-01-01T00:00:00+03:00', NULL),
-    (3,  'Суточный',   'hour',   150000, '2024-01-01T00:00:00+03:00', NULL),
-    (4,  'Бизнес',     'minute', 2500,   '2024-06-01T00:00:00+03:00', NULL),
-    (5,  'Эконом',     'minute', 1000,   '2024-01-01T00:00:00+03:00', '2024-05-31T23:59:59+03:00'),
-    (6,  'Пилотный',   'minute', 500,    '2023-01-01T00:00:00+03:00', '2023-12-31T23:59:59+03:00'),
-    (7,  'Ночной',     'hour',   50000,  '2024-01-01T00:00:00+03:00', NULL),
-    (8,  'Выходной',   'hour',   80000,  '2024-01-01T00:00:00+03:00', NULL),
-    (9,  'Премиум',    'minute', 3500,   '2024-06-01T00:00:00+03:00', NULL),
-    (10, 'Тестовый',   'minute', 1,      '2023-06-01T00:00:00+03:00', '2023-11-30T23:59:59+03:00');
+    (1,  'Поминутный', 'minute', 15.00,   '2024-01-01T00:00:00+03:00', NULL),
+    (2,  'Почасовой',  'hour',   700.00,  '2024-01-01T00:00:00+03:00', NULL),
+    (3,  'Суточный',   'hour',   1500.00, '2024-01-01T00:00:00+03:00', NULL),
+    (4,  'Бизнес',     'minute', 25.00,   '2024-06-01T00:00:00+03:00', NULL),
+    (5,  'Эконом',     'minute', 10.00,   '2024-01-01T00:00:00+03:00', '2024-05-31T23:59:59+03:00'),
+    (6,  'Пилотный',   'minute', 5.00,    '2023-01-01T00:00:00+03:00', '2023-12-31T23:59:59+03:00'),
+    (7,  'Ночной',     'hour',   500.00,  '2024-01-01T00:00:00+03:00', NULL),
+    (8,  'Выходной',   'hour',   800.00,  '2024-01-01T00:00:00+03:00', NULL),
+    (9,  'Премиум',    'minute', 35.00,   '2024-06-01T00:00:00+03:00', NULL),
+    (10, 'Тестовый',   'minute', 1.00,    '2023-06-01T00:00:00+03:00', '2023-11-30T23:59:59+03:00');
 
 -- ---------------------------------------------------------------------------
 -- Пользователи (150): 1 админ + 149 обычных
@@ -238,48 +239,116 @@ SELECT
 FROM vehicles AS v;
 
 -- ---------------------------------------------------------------------------
--- История статусов автомобилей (300): по 3 периода на авто — реальные переходы
--- available -> on_maintenance -> available / on_maintenance.
+-- История статусов автомобилей (500): по 5 периодов на авто — реальные переходы
+-- available / on_maintenance. Периоды ТО (2–5 дней) разделены периодами
+-- available (45–134 дня), т.е. два ТО подряд не идут. Текущий статус начался
+-- 1–10 дней назад; глубина истории — не более ~1.5 лет.
 -- ---------------------------------------------------------------------------
+WITH base AS (
+    SELECT
+        v.id AS vehicle_id,
+        p AS p,
+        CASE
+            WHEN p = 1 THEN 'available'
+            WHEN p = 2 THEN
+                CASE WHEN v.id % 5 = 0 THEN 'on_maintenance' ELSE 'available' END
+            WHEN p = 3 THEN 'available'
+            WHEN p = 4 THEN
+                CASE
+                    WHEN v.id % 7 = 0 AND NOT (v.id % 10 = 0 AND v.id > 10)
+                        THEN 'on_maintenance'
+                    ELSE 'available'
+                END
+            ELSE
+                CASE WHEN v.id % 10 = 0 AND v.id > 10 THEN 'on_maintenance' ELSE 'available' END
+        END AS status
+    FROM vehicles AS v
+    CROSS JOIN generate_series(1, 5) AS p
+),
+durations AS (
+    SELECT
+        b.vehicle_id,
+        b.p,
+        b.status,
+        CASE
+            WHEN b.p = 5 THEN 1 + b.vehicle_id % 10
+            WHEN b.status = 'on_maintenance' THEN 2 + (b.vehicle_id + b.p) % 4
+            ELSE 45 + ((b.vehicle_id * 7 + b.p * 13) % 90)
+        END AS duration_days
+    FROM base AS b
+),
+offsets AS (
+    SELECT
+        d.*,
+        SUM(d.duration_days) OVER (
+            PARTITION BY d.vehicle_id
+            ORDER BY d.p DESC
+            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+        ) AS cum_days
+    FROM durations AS d
+)
 INSERT INTO vehicle_status_history (vehicle_id, status, active_from, active_to)
 SELECT
-    v.id,
+    o.vehicle_id,
+    o.status::vehicle_status,
+    now() - (o.cum_days || ' days')::interval,
     CASE
-        WHEN p = 1 THEN 'available'
-        WHEN p = 2 THEN CASE WHEN v.id % 5 = 0 THEN 'on_maintenance' ELSE 'available' END
-        ELSE CASE WHEN v.id % 10 = 0 AND v.id > 10 THEN 'on_maintenance' ELSE 'available' END
-    END::vehicle_status,
-    now() - (v.id * 90 + (4 - p) * 30 || ' days')::interval,
-    CASE WHEN p = 3 THEN NULL ELSE now() - (v.id * 90 + (3 - p) * 30 || ' days')::interval END
-FROM vehicles AS v
-CROSS JOIN generate_series(1, 3) AS p;
+        WHEN o.p = 5 THEN NULL
+        ELSE now() - ((o.cum_days - o.duration_days) || ' days')::interval
+    END
+FROM offsets AS o;
 
 -- ---------------------------------------------------------------------------
--- Аренды (60): 10 активных (end_time IS NULL) + 50 завершённых.
+-- Аренды (260): 10 активных (end_time IS NULL) + 250 завершённых.
 -- Активные аренды у пользователей 3–12, чтобы у админа (id=1) и обычного
--- пользователя (id=2) не было незавершённых аренд.
+-- пользователя (id=2) не было незавершённых аренд. Активные автомобили
+-- (22, 24, 26, …) стоят внутри парковок — для отчёта по загруженности.
+-- Во всех арендах используются только действующие тарифы (1,2,3,4,7,8,9).
 -- ---------------------------------------------------------------------------
 INSERT INTO rent_sessions (id, start_time, end_time, default_price, user_id, rate_id, vehicle_id)
 SELECT
     gs,
     now() - (gs || ' hours')::interval,
     NULL,
-    (50 + gs * 14)::numeric(10, 2),
+    m.base_price,
     gs + 2,
-    (gs % 10) + 1,
-    gs
-FROM generate_series(1, 10) AS gs;
+    (ARRAY[1, 2, 3, 4, 7, 8, 9])[(gs % 7) + 1],
+    v.id
+FROM generate_series(1, 10) AS gs
+JOIN vehicles v ON v.id = (ARRAY[22, 24, 26, 28, 32, 34, 36, 38, 42, 44])[gs]
+JOIN models m ON m.id = v.model_id;
 
 INSERT INTO rent_sessions (id, start_time, end_time, default_price, user_id, rate_id, vehicle_id)
 SELECT
     10 + gs,
     now() - (gs * 10 || ' days')::interval,
     now() - (gs * 10 || ' days')::interval + (1 + gs % 5 || ' hours')::interval,
-    (50 + (gs % 10) * 15)::numeric(10, 2),
+    m.base_price,
     10 + gs,
-    (gs % 10) + 1,
+    (ARRAY[1, 2, 3, 4, 7, 8, 9])[(gs % 7) + 1],
     10 + gs
-FROM generate_series(1, 50) AS gs;
+FROM generate_series(1, 50) AS gs
+JOIN vehicles v ON v.id = 10 + gs
+JOIN models m ON m.id = v.model_id;
+
+-- Дополнительные завершённые аренды (200): у каждого автомобиля 11–60
+-- появляется ещё 4 разных пользователя (итого 5), у пользователей — несколько
+-- завершённых аренд. Раунды разнесены на 20 дней, чтобы интервалы не
+-- пересекались по EXCLUDE-ограничению.
+INSERT INTO rent_sessions (id, start_time, end_time, default_price, user_id, rate_id, vehicle_id)
+SELECT
+    60 + (r.round_no - 1) * 50 + gs,
+    now() - ((gs * 10 + r.round_no * 20) || ' days')::interval,
+    now() - ((gs * 10 + r.round_no * 20) || ' days')::interval
+        + (1 + (gs + r.round_no) % 5 || ' hours')::interval,
+    m.base_price,
+    ((10 + gs + r.round_no * 25 - 1) % 150) + 1,
+    (ARRAY[1, 2, 3, 4, 7, 8, 9])[((gs + r.round_no) % 7) + 1],
+    10 + gs
+FROM generate_series(1, 50) AS gs
+CROSS JOIN generate_series(1, 4) AS r(round_no)
+JOIN vehicles v ON v.id = 10 + gs
+JOIN models m ON m.id = v.model_id;
 
 -- ---------------------------------------------------------------------------
 -- Парковки (16)
@@ -398,7 +467,7 @@ SELECT setval(pg_get_serial_sequence('vehicle_commands', 'id'), (SELECT max(id) 
 COMMIT;
 
 -- ---------------------------------------------------------------------------
--- Проверка: суммарно должно быть 1216 записей.
+-- Проверка: суммарно должно быть 1616 записей.
 -- ---------------------------------------------------------------------------
 SELECT
     (SELECT count(*) FROM technical_classes) +

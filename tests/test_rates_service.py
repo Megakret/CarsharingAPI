@@ -1,6 +1,8 @@
 import unittest
+from decimal import Decimal
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from src.config.config import SETTINGS
@@ -8,6 +10,7 @@ from src.generated.schemas import BillingUnit, Rate, Rate1
 from src.rates.postgres_repository import PostgresRatesRepository
 from src.rates.repository import InvalidRateError
 from src.rates.service import RateNotFoundError, RatesService
+from src.tables.tables import rates
 
 
 class RatesServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -44,6 +47,22 @@ class RatesServiceTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result.rates, [Rate1(id=created.id, rate=created.rate)])
+
+    async def test_cost_is_stored_in_rubles_and_returned_in_kopecks(self) -> None:
+        rate = self.rate.model_copy(update={"cost_per_unit": 12345})
+
+        created = await self.service.create_rate(self.tx, rate)
+        assert created.id is not None and created.rate is not None
+
+        stored = (
+            await self.tx.execute(
+                select(rates.c.cost_per_unit).where(rates.c.id == created.id)
+            )
+        ).scalar_one()
+        self.assertEqual(stored, Decimal("123.45"))
+        self.assertEqual(created.rate.cost_per_unit, 12345)
+        persisted = await self.service.get_rate(self.tx, created.id)
+        self.assertEqual(persisted.cost_per_unit, 12345)
 
     async def test_create_returns_rate_with_generated_id(self) -> None:
         request = self.rate.model_copy(update={"id": 2**31 - 1})

@@ -1,9 +1,11 @@
 from psycopg.errors import ForeignKeyViolation, RestrictViolation, UniqueViolation
 from sqlalchemy import and_, case, delete, func, insert, or_, select, update
+from sqlalchemy.engine import RowMapping
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.generated.schemas import BillingUnit, Rate
+from src.money import kopecks_to_rubles, rubles_to_kopecks
 from src.rates.repository import InvalidRateError, RatesRepository
 from src.tables.tables import rates
 
@@ -34,12 +36,12 @@ class PostgresRatesRepository(RatesRepository):
         if billing_unit is not None:
             statement = statement.where(rates.c.billing_unit == billing_unit.value)
         rows = (await tx.execute(statement)).mappings()
-        return [Rate.model_validate(row) for row in rows]
+        return [_rate_from_row(row) for row in rows]
 
     async def get_by_id(self, tx: AsyncConnection, rate_id: int) -> Rate | None:
         statement = select(*_rate_fields).where(rates.c.id == rate_id)
         row = (await tx.execute(statement)).mappings().one_or_none()
-        return Rate.model_validate(row) if row is not None else None
+        return _rate_from_row(row) if row is not None else None
 
     async def create(self, tx: AsyncConnection, rate: Rate) -> Rate:
         statement = (
@@ -47,7 +49,8 @@ class PostgresRatesRepository(RatesRepository):
             .values(
                 name=rate.name,
                 billing_unit=rate.billing_unit.value,
-                cost_per_unit=rate.cost_per_unit,
+                # API присылает копейки, в БД храним рубли с точностью до копейки.
+                cost_per_unit=kopecks_to_rubles(rate.cost_per_unit),
                 active_from=func.now(),
                 active_to=None if rate.is_active else func.now(),
             )
@@ -61,7 +64,7 @@ class PostgresRatesRepository(RatesRepository):
                     "Активный тариф с таким названием уже есть"
                 ) from exc
             raise
-        return Rate.model_validate(row)
+        return _rate_from_row(row)
 
     async def update(self, tx: AsyncConnection, rate_id: int, rate: Rate) -> bool:
         statement = (
@@ -70,7 +73,7 @@ class PostgresRatesRepository(RatesRepository):
             .values(
                 name=rate.name,
                 billing_unit=rate.billing_unit.value,
-                cost_per_unit=rate.cost_per_unit,
+                cost_per_unit=kopecks_to_rubles(rate.cost_per_unit),
             )
             .returning(rates.c.id)
         )
@@ -104,6 +107,12 @@ class PostgresRatesRepository(RatesRepository):
                 raise InvalidRateError("Тариф используется в аренде") from exc
             raise
         return result.scalar_one_or_none() is not None
+
+
+def _rate_from_row(row: RowMapping) -> Rate:
+    data = dict(row)
+    data["cost_per_unit"] = rubles_to_kopecks(row["cost_per_unit"])
+    return Rate.model_validate(data)
 
 
 def _is_active_name_conflict(exc: IntegrityError) -> bool:

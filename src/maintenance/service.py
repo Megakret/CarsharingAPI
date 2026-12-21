@@ -75,3 +75,6 @@ class MaintenanceService:
         if vehicle is None:
             raise CarNotFoundError("Автомобиль не найден")
         await self._repository.set_repair_requirement(tx, car_id, require_repair)
+
+    async def refresh_maintenance_view(self, tx: AsyncConnection) -> None:
+        await self._repository.refresh_maintenance_view(tx)

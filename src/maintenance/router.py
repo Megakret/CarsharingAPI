@@ -1,8 +1,11 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import SQLAlchemyError
 
 from src.auth import ApiKeyIdentity, require_api_key_role
+from src.database import engine
 from src.cars.postgres_repository import PostgresCarsRepository
 from src.cars.repository import CarNotFoundError, CarsRepository
 from src.generated.schemas import (
@@ -26,9 +29,21 @@ from src.maintenance.repository import MaintenanceConflictError, MaintenanceRepo
 from src.maintenance.service import MaintenanceService
 from src.tables.tables import ApiKeyRole
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(
     prefix="/cars", tags=["maintenance"], route_class=ErrorResponseRoute
 )
+
+
+async def _refresh_maintenance_view(service: MaintenanceService) -> None:
+    """Обновить MV после коммита мутации; ошибка refresh не валит запрос."""
+    try:
+        autocommit_engine = engine.execution_options(isolation_level="AUTOCOMMIT")
+        async with autocommit_engine.connect() as conn:
+            await service.refresh_maintenance_view(conn)
+    except SQLAlchemyError:
+        logger.exception("Не удалось обновить представление списка ТО")
 
 
 def get_repository() -> MaintenanceRepository:
@@ -102,16 +117,17 @@ async def get_cars_for_maintenance(
 async def update_car_maintenance(
     car_id: CarId,
     request: MaintenanceUpdateRequest,
-    tx: Transaction,
     service: Service,
     _maintenance: Maintenance,
 ) -> None:
     try:
-        await service.update_maintenance(tx, car_id, request.state)
+        async with engine.begin() as tx:
+            await service.update_maintenance(tx, car_id, request.state)
     except CarNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except MaintenanceConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    await _refresh_maintenance_view(service)
 
 
 @router.put(
@@ -124,11 +140,12 @@ async def update_car_maintenance(
 async def set_car_repair_requirement(
     car_id: CarId,
     request: RepairRequirementUpdateRequest,
-    tx: Transaction,
     service: Service,
     _maintenance: Maintenance,
 ) -> None:
     try:
-        await service.set_repair_requirement(tx, car_id, request.require_repair)
+        async with engine.begin() as tx:
+            await service.set_repair_requirement(tx, car_id, request.require_repair)
     except CarNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    await _refresh_maintenance_view(service)

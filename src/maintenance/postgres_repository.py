@@ -1,17 +1,21 @@
 from datetime import datetime
 
-from sqlalchemy import case, exists, func, insert, or_, select, update
+from sqlalchemy import exists, func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.elements import ColumnElement
 
-from src.cars.postgres_repository import car_from_row, has_active_rent, select_cars
+from src.cars.postgres_repository import car_from_row
 from src.generated.schemas import Car1, Reason, State
 from src.maintenance.repository import (
     MaintenanceConflictError,
     MaintenanceRepository,
 )
-from src.tables.tables import models, vehicles, vehicle_states, vehicle_status_history
+from src.tables.tables import (
+    cars_requiring_maintenance_mv,
+    vehicles,
+    vehicle_status_history,
+)
 
 
 def _maintenance_due(due_before: datetime) -> ColumnElement[bool]:
@@ -79,6 +83,16 @@ class PostgresMaintenanceRepository(MaintenanceRepository):
             .values(require_repair=require_repair)
         )
 
+    async def refresh_maintenance_view(self, tx: AsyncConnection) -> None:
+        # Вызывается на отдельном autocommit-соединении после коммита мутации:
+        # REFRESH ... CONCURRENTLY нельзя выполнять внутри транзакции.
+        await tx.execute(
+            text(
+                "REFRESH MATERIALIZED VIEW CONCURRENTLY"
+                " cars_requiring_maintenance_mv"
+            )
+        )
+
     async def get_maintenance(
         self,
         tx: AsyncConnection,
@@ -92,37 +106,41 @@ class PostgresMaintenanceRepository(MaintenanceRepository):
         limit: int,
         offset: int,
     ) -> list[Car1]:
-        maintenance_needed = or_(
-            vehicles.c.require_repair.is_(True),
-            _maintenance_due(due_before),
-        )
-        maintenance_reason = case(
-            (maintenance_needed, Reason.maintenance.value),
-            else_=Reason.refuel.value,
-        )
-        active_rent = has_active_rent()
-        statement = (
-            select_cars()
-            .add_columns(
-                maintenance_reason.label("reason"), active_rent.label("is_rented")
-            )
-            .outerjoin(vehicle_states, vehicle_states.c.vehicle_id == vehicles.c.id)
-            .where(
-                or_(
-                    maintenance_needed,
-                    vehicle_states.c.fuel_level <= fuel_threshold,
-                    vehicle_states.c.battery_level <= battery_threshold,
-                )
-            )
+        # Список машин для ТО читается из материализованного представления,
+        # которое pg_cron обновляет дважды в сутки. Пороги и интервал зашиты
+        # в само представление; параметры due_before/fuel_threshold/
+        # battery_threshold сохранены для совместимости интерфейса, но не
+        # влияют на результат.
+        del due_before, fuel_threshold, battery_threshold
+        statement = select(
+            cars_requiring_maintenance_mv.c.id,
+            cars_requiring_maintenance_mv.c.start_cost,
+            cars_requiring_maintenance_mv.c.brand,
+            cars_requiring_maintenance_mv.c.model_name,
+            cars_requiring_maintenance_mv.c.require_repair,
+            cars_requiring_maintenance_mv.c.reason,
+            cars_requiring_maintenance_mv.c.is_rented,
         )
         if is_rented is not None:
-            statement = statement.where(active_rent.is_(is_rented))
+            statement = statement.where(
+                cars_requiring_maintenance_mv.c.is_rented.is_(is_rented)
+            )
         if model_name is not None:
-            statement = statement.where(models.c.name.icontains(model_name, autoescape=True))
+            statement = statement.where(
+                cars_requiring_maintenance_mv.c.model_name.icontains(
+                    model_name, autoescape=True
+                )
+            )
         if reason is not None:
-            statement = statement.where(maintenance_reason == reason.value)
+            statement = statement.where(
+                cars_requiring_maintenance_mv.c.reason == reason.value
+            )
 
-        result = await tx.execute(statement.order_by(vehicles.c.id).limit(limit).offset(offset))
+        result = await tx.execute(
+            statement.order_by(cars_requiring_maintenance_mv.c.id)
+            .limit(limit)
+            .offset(offset)
+        )
         return [
             Car1(
                 car=car_from_row(row),
